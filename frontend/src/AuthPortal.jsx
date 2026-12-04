@@ -167,61 +167,17 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
 
   return (
     <div className="auth-stage">
-      <div className="container auth-grid">
-        {/* CỘT TRÁI: GIỚI THIỆU HỆ THỐNG & PHÂN QUYỀN 3 VAI TRÒ */}
-        <section className="auth-showcase" aria-label="Giới thiệu nền tảng Bán vé giá rẻ">
-          <div className="auth-brand-row">
-            <span className="auth-logo-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4Z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M13 6v2m0 4v2" />
-              </svg>
-            </span>
-            <div>
-              <h1 className="auth-hero-brand">Bán vé giá rẻ</h1>
-              <p className="auth-hero-tag">Nền tảng Đặt Vé Sự Kiện &amp; Quản Trị Microservices</p>
-            </div>
-          </div>
+      <div className="auth-center-wrap">
+        <div className="auth-brand-top">
+          <span className="auth-logo-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4Z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M13 6v2m0 4v2" />
+            </svg>
+          </span>
+          <h1 className="auth-hero-brand">Bán vé giá rẻ</h1>
+        </div>
 
-          <h2 className="auth-hero-headline">
-            Trải nghiệm đặt vé nhanh chóng &amp; vận hành phân tán an toàn theo từng vai trò
-          </h2>
-
-          <div className="auth-role-cards">
-            <div className="auth-role-item">
-              <span className="auth-role-icon is-cust" aria-hidden="true">🎫</span>
-              <div>
-                <strong>Cổng Khách hàng</strong>
-                <p>Tìm kiếm sự kiện theo danh mục, đặt mua vé trực tuyến và nhận mã vé điện tử tức thì.</p>
-              </div>
-            </div>
-
-            <div className="auth-role-item">
-              <span className="auth-role-icon is-staff" aria-hidden="true">💼</span>
-              <div>
-                <strong>Nhân viên nghiệp vụ</strong>
-                <p>Quản lý kho vé sự kiện (Thêm, Sửa, Xoá), tra cứu và chăm sóc hồ sơ khách hàng.</p>
-              </div>
-            </div>
-
-            <div className="auth-role-item">
-              <span className="auth-role-icon is-admin" aria-hidden="true">👑</span>
-              <div>
-                <strong>Quản trị viên (Admin)</strong>
-                <p>Toàn quyền điều hành hệ thống, quản lý tài khoản nhân viên và giám sát cụm Docker/Nginx.</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="auth-guest-Row">
-            <button type="button" className="btn-guest-explore" onClick={onBrowseGuest}>
-              <span>Xem trước danh sách sự kiện (Chế độ Khách)</span>
-              <span aria-hidden="true">→</span>
-            </button>
-          </div>
-        </section>
-
-        {/* CỘT PHẢI: KHUNG ĐĂNG NHẬP / ĐĂNG KÝ TÁCH BIỆT */}
         <section className="auth-card" aria-label="Biểu mẫu xác thực tài khoản">
           <div className="portal-switcher" role="tablist" aria-label="Chọn cổng đăng nhập">
             <button
@@ -231,7 +187,7 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
               className={`portal-tab${portal === 'customer' ? ' is-active-customer' : ''}`}
               onClick={() => setPortal('customer')}
             >
-              <span>🎫 Dành cho Khách hàng</span>
+              <span>Khách hàng</span>
             </button>
             <button
               type="button"
@@ -240,7 +196,7 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
               className={`portal-tab${portal === 'staff' ? ' is-active-staff' : ''}`}
               onClick={() => setPortal('staff')}
             >
-              <span>🛡 Admin &amp; Nhân viên</span>
+              <span>Admin &amp; Nhân viên</span>
             </button>
           </div>
 
@@ -253,8 +209,8 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
                   </h2>
                   <p className="auth-card-sub">
                     {custMode === 'login'
-                      ? 'Đăng nhập bằng email để đặt vé sự kiện và quản lý vé của bạn.'
-                      : 'Tạo tài khoản miễn phí chỉ trong 15 giây để đặt vé ngay.'}
+                      ? 'Đăng nhập bằng email để đặt vé sự kiện.'
+                      : 'Tạo tài khoản miễn phí để đặt vé ngay.'}
                   </p>
                 </div>
                 <div className="submode-pills" role="group" aria-label="Chuyển đăng nhập hoặc đăng ký">
@@ -276,96 +232,55 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
               </div>
 
               {custMode === 'login' ? (
-                <>
-                  <form className="auth-form" onSubmit={handleCustomerLoginSubmit} noValidate>
-                    <div className="field">
-                      <label className="field-label" htmlFor="cust-login-email">Email khách hàng *</label>
+                <form className="auth-form" onSubmit={handleCustomerLoginSubmit} noValidate>
+                  <div className="field">
+                    <label className="field-label" htmlFor="cust-login-email">Email khách hàng *</label>
+                    <input
+                      ref={firstInputRef}
+                      id="cust-login-email"
+                      type="email"
+                      className="field-input"
+                      placeholder="Nhập địa chỉ email"
+                      maxLength={150}
+                      autoComplete="email"
+                      value={custLogin.email}
+                      onChange={e => setCustLogin({ ...custLogin, email: e.target.value })}
+                      required
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label className="field-label" htmlFor="cust-login-pw">Mật khẩu *</label>
+                    <div className="pw-wrap">
                       <input
-                        ref={firstInputRef}
-                        id="cust-login-email"
-                        type="email"
-                        className="field-input"
-                        placeholder="quan.nguyen@vietticket.vn"
-                        maxLength={150}
-                        autoComplete="email"
-                        value={custLogin.email}
-                        onChange={e => setCustLogin({ ...custLogin, email: e.target.value })}
+                        id="cust-login-pw"
+                        type={showPw ? 'text' : 'password'}
+                        className="field-input input-with-pw"
+                        placeholder="Nhập mật khẩu"
+                        maxLength={72}
+                        autoComplete="current-password"
+                        value={custLogin.password}
+                        onChange={e => setCustLogin({ ...custLogin, password: e.target.value })}
                         required
                       />
-                    </div>
-
-                    <div className="field">
-                      <label className="field-label" htmlFor="cust-login-pw">Mật khẩu *</label>
-                      <div className="pw-wrap">
-                        <input
-                          id="cust-login-pw"
-                          type={showPw ? 'text' : 'password'}
-                          className="field-input input-with-pw"
-                          placeholder="Nhập mật khẩu"
-                          maxLength={72}
-                          autoComplete="current-password"
-                          value={custLogin.password}
-                          onChange={e => setCustLogin({ ...custLogin, password: e.target.value })}
-                          required
-                        />
-                        <button
-                          type="button"
-                          className="pw-toggle-btn"
-                          onClick={() => setShowPw(v => !v)}
-                        >
-                          {showPw ? 'Ẩn' : 'Hiện'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {errorMsg && (
-                      <p className="feedback feedback-error" role="alert">⚠ {errorMsg}</p>
-                    )}
-
-                    <button type="submit" className="btn-primary auth-submit-btn" disabled={submitting}>
-                      {submitting ? 'Đang xác thực...' : 'Đăng nhập vào Sàn vé'}
-                    </button>
-                  </form>
-
-                  <div className="quick-demo-box">
-                    <span className="quick-demo-title">Tài khoản Khách hàng mẫu (1 chạm để vào nhanh):</span>
-                    <div className="quick-demo-grid">
                       <button
                         type="button"
-                        className="demo-acc-card"
-                        disabled={submitting}
-                        onClick={() => {
-                          const creds = { email: 'quan.nguyen@vietticket.vn', password: 'khach123' };
-                          setCustLogin(creds);
-                          submitLogin('customer', creds);
-                        }}
+                        className="pw-toggle-btn"
+                        onClick={() => setShowPw(v => !v)}
                       >
-                        <div className="demo-acc-top">
-                          <strong>Nguyễn Minh Quân</strong>
-                          <span className="demo-enter-tag">Vào ngay →</span>
-                        </div>
-                        <span className="mono-label">quan.nguyen@vietticket.vn · MK: khach123</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="demo-acc-card"
-                        disabled={submitting}
-                        onClick={() => {
-                          const creds = { email: 'thuthao.tran@gmail.com', password: 'khach123' };
-                          setCustLogin(creds);
-                          submitLogin('customer', creds);
-                        }}
-                      >
-                        <div className="demo-acc-top">
-                          <strong>Trần Thu Thảo</strong>
-                          <span className="demo-enter-tag">Vào ngay →</span>
-                        </div>
-                        <span className="mono-label">thuthao.tran@gmail.com · MK: khach123</span>
+                        {showPw ? 'Ẩn' : 'Hiện'}
                       </button>
                     </div>
                   </div>
-                </>
+
+                  {errorMsg && (
+                    <p className="feedback feedback-error" role="alert">⚠ {errorMsg}</p>
+                  )}
+
+                  <button type="submit" className="btn-primary auth-submit-btn" disabled={submitting}>
+                    {submitting ? 'Đang xác thực...' : 'Đăng nhập'}
+                  </button>
+                </form>
               ) : (
                 <form className="auth-form" onSubmit={handleCustomerRegisterSubmit} noValidate>
                   <div className="field">
@@ -375,7 +290,7 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
                       id="cust-reg-name"
                       type="text"
                       className="field-input"
-                      placeholder="VD: Nguyễn Hoàng Long"
+                      placeholder="Nhập họ và tên"
                       maxLength={100}
                       value={custReg.name}
                       onChange={e => setCustReg({ ...custReg, name: e.target.value })}
@@ -389,7 +304,7 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
                       id="cust-reg-email"
                       type="email"
                       className="field-input"
-                      placeholder="hoanglong@gmail.com"
+                      placeholder="Nhập địa chỉ email"
                       maxLength={150}
                       value={custReg.email}
                       onChange={e => setCustReg({ ...custReg, email: e.target.value })}
@@ -443,21 +358,21 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
           ) : (
             <div className="auth-panel-body">
               <div>
-                <h2 className="auth-card-title">Đăng nhập Cổng Nội bộ</h2>
+                <h2 className="auth-card-title">Đăng nhập Nội bộ</h2>
                 <p className="auth-card-sub">
-                  Dành cho <b>Quản trị viên (Admin)</b> và <b>Nhân viên bán vé</b>. Quyền hạn được phân tách tự động theo tài khoản.
+                  Dành cho Quản trị viên (Admin) và Nhân viên bán vé.
                 </p>
               </div>
 
               <form className="auth-form" onSubmit={handleStaffLoginSubmit} noValidate>
                 <div className="field">
-                  <label className="field-label" htmlFor="staff-login-user">Tên đăng nhập nội bộ *</label>
+                  <label className="field-label" htmlFor="staff-login-user">Tên đăng nhập *</label>
                   <input
                     ref={firstInputRef}
                     id="staff-login-user"
                     type="text"
                     className="field-input"
-                    placeholder="admin hoặc nhanvien"
+                    placeholder="Nhập tên đăng nhập"
                     maxLength={50}
                     autoComplete="username"
                     value={staffLogin.username}
@@ -473,7 +388,7 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
                       id="staff-login-pw"
                       type={showPw ? 'text' : 'password'}
                       className="field-input input-with-pw"
-                      placeholder="Nhập mật khẩu nội bộ"
+                      placeholder="Nhập mật khẩu"
                       maxLength={72}
                       autoComplete="current-password"
                       value={staffLogin.password}
@@ -495,53 +410,16 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
                 )}
 
                 <button type="submit" className="btn-staff-submit auth-submit-btn" disabled={submitting}>
-                  {submitting ? 'Đang xác thực...' : 'Đăng nhập Quản trị / Nghiệp vụ'}
+                  {submitting ? 'Đang xác thực...' : 'Đăng nhập'}
                 </button>
               </form>
-
-              <div className="quick-demo-box is-internal">
-                <span className="quick-demo-title">Tài khoản Nội bộ mẫu (Bấm để đăng nhập nhanh khi Demo):</span>
-                <div className="quick-demo-grid">
-                  <button
-                    type="button"
-                    className="demo-acc-card is-admin-card"
-                    disabled={submitting}
-                    onClick={() => {
-                      const creds = { username: 'admin', password: 'admin123' };
-                      setStaffLogin(creds);
-                      submitLogin('staff', creds);
-                    }}
-                  >
-                    <div className="demo-acc-top">
-                      <span>👑 <b>Quản trị viên (Admin)</b></span>
-                      <span className="demo-enter-tag">Vào ngay →</span>
-                    </div>
-                    <span className="mono-label">TK: admin · MK: admin123</span>
-                    <span className="demo-acc-perm">Toàn quyền: Vé · Khách hàng · Nhân viên · Hệ thống</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="demo-acc-card is-staff-card"
-                    disabled={submitting}
-                    onClick={() => {
-                      const creds = { username: 'nhanvien', password: 'nhanvien123' };
-                      setStaffLogin(creds);
-                      submitLogin('staff', creds);
-                    }}
-                  >
-                    <div className="demo-acc-top">
-                      <span>💼 <b>Nhân viên bán vé</b></span>
-                      <span className="demo-enter-tag">Vào ngay →</span>
-                    </div>
-                    <span className="mono-label">TK: nhanvien · MK: nhanvien123</span>
-                    <span className="demo-acc-perm">Nghiệp vụ: Quản lý Vé &amp; Khách hàng (không sửa nhân sự)</span>
-                  </button>
-                </div>
-              </div>
             </div>
           )}
         </section>
+
+        <button type="button" className="auth-guest-link" onClick={onBrowseGuest}>
+          Xem sự kiện không cần đăng nhập →
+        </button>
       </div>
     </div>
   );
