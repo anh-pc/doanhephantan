@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AuthPortal, BookingModal, ProfileModal, getRoleMeta, loadSavedSession, saveSession } from './AuthPortal.jsx';
 import StaffManager from './StaffManager.jsx';
 import {
+  BrandLogoMark,
   IconActivity,
   IconAlertTriangle,
   IconBolt,
@@ -1916,7 +1917,7 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           >
-            <span className="brand-badge"><IconTicket /></span>
+            <span className="brand-badge"><BrandLogoMark /></span>
             <h1 className="brand-title">Bán vé giá rẻ</h1>
           </button>
 

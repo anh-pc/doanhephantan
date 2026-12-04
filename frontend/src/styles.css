@@ -152,15 +152,23 @@ body {
 }
 
 .brand-badge {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #d91b42 0%, #9f1239 100%);
-  color: #ffffff;
+  overflow: hidden;
+  background: transparent;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 3px 10px rgba(217, 27, 66, 0.28);
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(217, 27, 66, 0.28);
+}
+
+.brand-logo-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .brand-title {
@@ -1876,21 +1884,23 @@ code:focus-visible {
 }
 
 .auth-logo-mark {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: rgba(20, 184, 166, 0.22);
-  border: 1px solid rgba(94, 234, 212, 0.45);
-  color: #5eead4;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  overflow: hidden;
+  background: transparent;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 6px 18px rgba(217, 27, 66, 0.36);
 }
 
 .auth-logo-mark svg {
-  width: 22px;
-  height: 22px;
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .auth-hero-brand {

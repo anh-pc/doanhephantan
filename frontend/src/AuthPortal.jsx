@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconAlertTriangle, IconCheckCircle, IconEye, IconEyeOff, IconShield, IconTicket, IconUser, QrMatrixSvg } from './Icons.jsx';
+import { BrandLogoMark, IconAlertTriangle, IconCheckCircle, IconEye, IconEyeOff, IconShield, IconUser, QrMatrixSvg } from './Icons.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SERVER_UNREACHABLE_MSG = 'Không kết nối được máy chủ. Vui lòng thử lại sau.';
@@ -171,7 +171,7 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
       <div className="auth-center-wrap">
         <div className="auth-brand-top">
           <span className="auth-logo-mark" aria-hidden="true">
-            <IconTicket className="icon-22" />
+            <BrandLogoMark />
           </span>
           <h1 className="auth-hero-brand">Bán vé giá rẻ</h1>
         </div>

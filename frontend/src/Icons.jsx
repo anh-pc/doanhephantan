@@ -10,11 +10,42 @@ const SvgProps = {
   'aria-hidden': 'true',
 };
 
+export function BrandLogoMark({ className = 'brand-logo-svg' }) {
+  return (
+    <svg className={className} viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="bv-brand-grad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ff2d55" />
+          <stop offset="55%" stopColor="#d91b42" />
+          <stop offset="100%" stopColor="#9f1239" />
+        </linearGradient>
+      </defs>
+      <rect width="36" height="36" rx="10" fill="url(#bv-brand-grad)" />
+      <rect x="0.75" y="0.75" width="34.5" height="34.5" rx="9.25" fill="none" stroke="rgba(255,255,255,0.24)" strokeWidth="1.2" />
+      <g transform="rotate(-5 18 18)" opacity="0.26">
+        <rect x="7" y="11" width="22" height="14" rx="2.2" fill="#ffffff" />
+      </g>
+      <g transform="rotate(-14 18 18)">
+        <path
+          d="M8.2 10.5H27.8A2.2 2.2 0 0 1 30 12.7V15.6A2.4 2.4 0 0 0 30 20.4V23.3A2.2 2.2 0 0 1 27.8 25.5H8.2A2.2 2.2 0 0 1 6 23.3V20.4A2.4 2.4 0 0 0 6 15.6V12.7A2.2 2.2 0 0 1 8.2 10.5Z"
+          fill="#ffffff"
+        />
+        <circle cx="22.5" cy="14" r="1" fill="#d91b42" />
+        <circle cx="22.5" cy="18" r="1" fill="#d91b42" />
+        <circle cx="22.5" cy="22" r="1" fill="#d91b42" />
+        <path d="M14.5 13.5L15.65 16.85L19 18L15.65 19.15L14.5 22.5L13.35 19.15L10 18L13.35 16.85Z" fill="#d91b42" />
+      </g>
+    </svg>
+  );
+}
+
 export function IconTicket({ className = 'icon-18' }) {
   return (
     <svg className={className} {...SvgProps}>
-      <path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1.5a1.5 1.5 0 0 0 0 3V15a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1.5a1.5 1.5 0 0 0 0-3V9Z" />
-      <path d="M14 7v2M14 15v2M14 11.5v1" />
+      <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+      <path d="M13 5v2" />
+      <path d="M13 17v2" />
+      <path d="M13 11v2" />
     </svg>
   );
 }
