@@ -249,6 +249,89 @@ export function IconBookmarkCheck({ className = 'icon-18' }) {
   );
 }
 
+export function IconMapPin({ className = 'icon-14' }) {
+  return (
+    <svg className={className} {...SvgProps}>
+      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+      <circle cx="12" cy="10" r="3" />
+    </svg>
+  );
+}
+
+export function IconChevronLeft({ className = 'icon-18' }) {
+  return (
+    <svg className={className} {...SvgProps}>
+      <polyline points="15 18 9 12 15 6" />
+    </svg>
+  );
+}
+
+export function IconChevronRight({ className = 'icon-18' }) {
+  return (
+    <svg className={className} {...SvgProps}>
+      <polyline points="9 18 15 12 9 6" />
+    </svg>
+  );
+}
+
+export function IconCalendar({ className = 'icon-14' }) {
+  return (
+    <svg className={className} {...SvgProps}>
+      <rect x="3" y="4" width="18" height="18" rx="2" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="3" y1="10" x2="21" y2="10" />
+    </svg>
+  );
+}
+
+export function QrMatrixSvg({ code = 'BV-000', className = 'qr-svg' }) {
+  const N = 15;
+  let hash = 2166136261;
+  const src = String(code || 'BV');
+  for (let i = 0; i < src.length; i++) {
+    hash ^= src.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const inFinder = (r, c) =>
+    (r < 5 && c < 5) ||
+    (r < 5 && c >= N - 5) ||
+    (r >= N - 5 && c < 5);
+
+  const rects = [];
+  const drawFinder = (ox, oy, key) => (
+    <g key={key}>
+      <rect x={ox} y={oy} width="5" height="5" rx="0.6" fill="#09090b" />
+      <rect x={ox + 1} y={oy + 1} width="3" height="3" fill="#ffffff" />
+      <rect x={ox + 1.8} y={oy + 1.8} width="1.4" height="1.4" fill="#09090b" />
+    </g>
+  );
+
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      if (inFinder(r, c)) continue;
+      if (r === 5 || c === 5) {
+        if ((r + c) % 2 === 0) rects.push(<rect key={`${r}-${c}`} x={c} y={r} width="0.92" height="0.92" fill="#09090b" />);
+        continue;
+      }
+      const bit = ((hash >>> ((r * N + c) % 24)) ^ (r * 7 + c * 13)) & 1;
+      if (bit) {
+        rects.push(<rect key={`${r}-${c}`} x={c} y={r} width="0.92" height="0.92" rx="0.15" fill="#09090b" />);
+      }
+    }
+  }
+
+  return (
+    <svg className={className} viewBox="-0.5 -0.5 16 16" role="img" aria-label={`Mã QR vé ${src}`}>
+      <rect x="-0.5" y="-0.5" width="16" height="16" rx="1.2" fill="#ffffff" />
+      {drawFinder(0, 0, 'f-tl')}
+      {drawFinder(N - 5, 0, 'f-tr')}
+      {drawFinder(0, N - 5, 'f-bl')}
+      {rects}
+    </svg>
+  );
+}
+
 /* ===== HÌNH MINH HOẠ DANH MỤC VÉ SỰ KIỆN NHIỀU LỚP ===== */
 export function PosterArtwork({ kind }) {
   if (kind === 'music') {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconAlertTriangle, IconCheckCircle, IconEye, IconEyeOff, IconShield, IconTicket, IconUser } from './Icons.jsx';
+import { IconAlertTriangle, IconCheckCircle, IconEye, IconEyeOff, IconShield, IconTicket, IconUser, QrMatrixSvg } from './Icons.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SERVER_UNREACHABLE_MSG = 'Không kết nối được máy chủ. Vui lòng thử lại sau.';
@@ -429,7 +429,7 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
         </section>
 
         <button type="button" className="auth-guest-link" onClick={onBrowseGuest}>
-          Xem sự kiện không cần đăng nhập →
+          ← Quay lại trang sự kiện
         </button>
       </div>
     </div>
@@ -684,25 +684,31 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
               </span>
               <strong className="eticket-code">#{receipt.code}</strong>
             </div>
-            <div className="eticket-body">
-              <p className="eticket-event">{receipt.event}</p>
-              <div className="eticket-meta-grid">
-                <div>
-                  <span>Người đặt</span>
-                  <b>{receipt.buyer}</b>
+            <div className="eticket-body eticket-body-qr">
+              <div className="eticket-info-col">
+                <p className="eticket-event">{receipt.event}</p>
+                <div className="eticket-meta-grid">
+                  <div>
+                    <span>Người đặt</span>
+                    <b>{receipt.buyer}</b>
+                  </div>
+                  <div>
+                    <span>Danh mục</span>
+                    <b>{receipt.category}</b>
+                  </div>
+                  <div>
+                    <span>Số lượng</span>
+                    <b>{receipt.quantity} vé</b>
+                  </div>
+                  <div>
+                    <span>Tổng thanh toán</span>
+                    <b className="eticket-total">{Number(receipt.total_price).toLocaleString('vi-VN')} đ</b>
+                  </div>
                 </div>
-                <div>
-                  <span>Danh mục</span>
-                  <b>{receipt.category}</b>
-                </div>
-                <div>
-                  <span>Số lượng</span>
-                  <b>{receipt.quantity} vé</b>
-                </div>
-                <div>
-                  <span>Tổng thanh toán</span>
-                  <b className="eticket-total">{Number(receipt.total_price).toLocaleString('vi-VN')} đ</b>
-                </div>
+              </div>
+              <div className="eticket-qr-wrap">
+                <QrMatrixSvg code={receipt.code} className="qr-svg qr-svg-lg" />
+                <span className="qr-hint-txt">Quét tại cửa</span>
               </div>
             </div>
             <div className="modal-footer-actions">

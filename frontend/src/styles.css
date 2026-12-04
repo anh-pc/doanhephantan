@@ -1,24 +1,24 @@
 :root {
-  /* Bảng màu Hệ thống Quản trị Vé & Hệ phân tán chuyên nghiệp (Đạt chuẩn WCAG 2.1 AA) */
-  --color-accent: #0f766e;       /* Teal quản trị — chữ trắng tương phản 5.47:1 */
-  --color-accent-hover: #115e59; /* Hover tương phản 7.27:1 */
-  --color-accent-soft: #e6f4f1;
-  --color-accent-text: #115e59;  /* Tương phản 6.55:1 trên nền nhạt */
-  --color-navy: #0f172a;
-  --color-navy-mid: #1e293b;
-  --color-navy-soft: #f1f5f9;
+  /* Bảng màu Flip.vn-inspired Monochrome + Coral-Crimson (Đạt chuẩn WCAG 2.1 AA) */
+  --color-accent: #d91b42;       /* Coral-crimson — chữ trắng tương phản 5.01:1 */
+  --color-accent-hover: #be123c; /* Hover tương phản 6.12:1 */
+  --color-accent-soft: #fff1f2;
+  --color-accent-text: #9f1239;  /* Tương phản 7.42:1 trên nền nhạt */
+  --color-navy: #09090b;         /* Đen carbon sắc nét kiểu Flip */
+  --color-navy-mid: #18181b;
+  --color-navy-soft: #f4f4f5;
   --color-amber: #d97706;
   --color-warning-text: #92400e;
   --color-warning-bg: #fef3c7;
-  --color-text: #0f172a;
-  --color-text-muted: #475569;   /* Tương phản 7.55:1 trên trắng, 6.88:1 trên nền xám */
-  --color-bg: #f1f5f9;
+  --color-text: #09090b;
+  --color-text-muted: #52525b;   /* Tương phản 7.48:1 trên trắng, 7.12:1 trên xám */
+  --color-bg: #f8fafc;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f8fafc;
-  --color-control-border: #64748b; /* Tương phản >= 4.35:1 */
-  --color-divider: #e2e8f0;
-  --color-disabled-bg: #e2e8f0;
-  --color-disabled-text: #475569;
+  --color-surface-subtle: #f4f4f5;
+  --color-control-border: #71717a; /* Tương phản >= 4.60:1 */
+  --color-divider: #e4e4e7;
+  --color-disabled-bg: #e4e4e7;
+  --color-disabled-text: #52525b;
   --color-danger: #991b1b;
   --color-danger-bg: #fef2f2;
   --color-danger-border: #b91c1c;
@@ -117,14 +117,15 @@ body {
   justify-content: flex-end;
 }
 
-/* ===== HEADER QUẢN TRỊ CHUYÊN NGHIỆP (GHIM CỐ ĐỊNH KHI CUỘN) ===== */
+/* ===== HEADER TRẮNG SẠCH KIỂU FLIP.VN (GHIM CỐ ĐỊNH KHI CUỘN) ===== */
 .admin-header {
   position: sticky;
   top: 0;
   z-index: 60;
-  background: var(--color-navy);
-  color: #ffffff;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.14);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-bottom: 1px solid var(--color-divider);
+  box-shadow: 0 2px 10px rgba(9, 9, 11, 0.05);
 }
 
 .admin-header-inner {
@@ -133,8 +134,8 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px 14px;
-  padding-top: 8px;
-  padding-bottom: 8px;
+  padding-top: 9px;
+  padding-bottom: 9px;
 }
 
 .admin-brand {
@@ -144,43 +145,43 @@ body {
   padding: 2px 4px 2px 0;
   border: 0;
   background: transparent;
-  color: #ffffff;
+  color: var(--color-navy);
   cursor: pointer;
   text-align: left;
   white-space: nowrap;
 }
 
 .brand-badge {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #d91b42 0%, #9f1239 100%);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.35);
+  box-shadow: 0 3px 10px rgba(217, 27, 66, 0.28);
 }
 
 .brand-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 800;
   line-height: 1.4;
-  letter-spacing: -0.01em;
-  color: #ffffff;
+  letter-spacing: -0.02em;
+  color: var(--color-navy);
 }
 
-/* Thanh 3 Tab phân hệ tách biệt rõ ràng */
+/* Thanh Tab phân hệ tối giản trên nền sáng */
 .admin-tabs {
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 4px;
   padding: 3px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 10px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-divider);
+  border-radius: 999px;
 }
 
 .admin-tab {
@@ -188,11 +189,11 @@ body {
   align-items: center;
   gap: 6px;
   min-height: 36px;
-  padding: 4px 12px;
-  border-radius: 7px;
+  padding: 4px 13px;
+  border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
-  color: #e2e8f0;
+  color: var(--color-text-muted);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -203,30 +204,30 @@ body {
 }
 
 .admin-tab:hover:not(.is-active) {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: #ffffff;
+  color: var(--color-navy);
 }
 
 .admin-tab.is-active {
-  background: var(--color-accent);
+  background: var(--color-navy);
   color: #ffffff;
-  border-color: #14b8a6;
-  box-shadow: 0 2px 8px rgba(15, 118, 110, 0.35);
+  border-color: var(--color-navy);
+  box-shadow: 0 2px 8px rgba(9, 9, 11, 0.2);
 }
 
 .tab-pill {
-  padding: 1px 8px;
+  padding: 1px 7px;
   border-radius: 999px;
   font-size: 14px;
   font-weight: 700;
   line-height: 1.4;
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
+  background: var(--color-divider);
+  color: var(--color-navy);
 }
 
 .admin-tab.is-active .tab-pill {
-  background: #ffffff;
-  color: var(--color-accent-text);
+  background: var(--color-accent);
+  color: #ffffff;
 }
 
 .gw-pill {
@@ -458,34 +459,42 @@ body {
   flex-direction: column;
   background: var(--color-surface);
   border: 1px solid var(--color-divider);
-  border-radius: 10px;
+  border-radius: 14px;
   overflow: hidden;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+  box-shadow: 0 1px 3px rgba(9, 9, 11, 0.05);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
 }
 
 .product-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
   border-color: var(--color-accent);
-  box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 14px 28px -8px rgba(9, 9, 11, 0.14);
 }
 
 .product-poster {
   position: relative;
-  height: 82px;
+  height: 118px;
   overflow: hidden;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: 10px 12px;
 }
 
-.poster-music { background: linear-gradient(135deg, #4c1d95 0%, #be123c 100%); }
-.poster-conf  { background: linear-gradient(135deg, #0f172a 0%, #0f766e 100%); }
-.poster-fest  { background: linear-gradient(135deg, #9a3412 0%, #d97706 100%); }
-.poster-sunset{ background: linear-gradient(135deg, #881337 0%, #e11d48 100%); }
-.poster-ocean { background: linear-gradient(135deg, #1e3a8a 0%, #0284c7 100%); }
-.poster-royal { background: linear-gradient(135deg, #312e81 0%, #7c3aed 100%); }
+.product-poster .poster-svg {
+  transition: transform 260ms ease;
+}
+
+.product-card:hover .product-poster .poster-svg {
+  transform: scale(1.04);
+}
+
+.poster-music { background: linear-gradient(135deg, #3b0764 0%, #be123c 100%); }
+.poster-conf  { background: linear-gradient(135deg, #09090b 0%, #0f766e 100%); }
+.poster-fest  { background: linear-gradient(135deg, #7c2d12 0%, #d97706 100%); }
+.poster-sunset{ background: linear-gradient(135deg, #881337 0%, #d91b42 100%); }
+.poster-ocean { background: linear-gradient(135deg, #172554 0%, #0284c7 100%); }
+.poster-royal { background: linear-gradient(135deg, #1e1b4b 0%, #6d28d9 100%); }
 .poster-art   { background: linear-gradient(135deg, #1e1b4b 0%, #6d28d9 52%, #db2777 100%); }
 
 .poster-svg {
@@ -496,18 +505,26 @@ body {
   pointer-events: none;
 }
 
-.ticket-id-badge {
+.ticket-id-badge,
+.poster-status-pill {
   position: absolute;
-  top: 8px;
+  top: 10px;
   left: 10px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: rgba(15, 23, 42, 0.65);
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(9, 9, 11, 0.72);
   color: #ffffff;
-  font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 700;
   line-height: 1.4;
+}
+
+.poster-status-pill.is-low {
+  background: rgba(146, 64, 14, 0.9);
+}
+
+.poster-status-pill.is-soldout {
+  background: rgba(153, 27, 27, 0.92);
 }
 
 .poster-cat-pill {
@@ -516,7 +533,7 @@ body {
   margin-left: auto;
   padding: 2px 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.94);
   color: var(--color-navy);
   font-size: 14px;
   font-weight: 700;
@@ -527,7 +544,7 @@ body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 10px 12px 11px;
+  padding: 12px 13px 13px;
 }
 
 .product-title {
@@ -544,44 +561,44 @@ body {
   word-break: break-word;
 }
 
-.ticket-perforation {
+.card-meta-row {
   display: flex;
   align-items: center;
-  margin: auto -12px 8px;
-}
-
-.punch-left,
-.punch-right {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--color-bg);
-  border: 1px solid var(--color-divider);
-  flex-shrink: 0;
-}
-
-.punch-left  { margin-left: -7px; }
-.punch-right { margin-right: -7px; }
-
-.punch-line {
-  flex: 1;
-  border-top: 1.5px dashed var(--color-divider);
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
 }
 
 .product-footer {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 6px;
-  margin-bottom: 8px;
+  margin-top: auto;
+  margin-bottom: 10px;
   font-variant-numeric: tabular-nums;
 }
 
+.price-stack {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.price-prefix {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
 .product-price {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 800;
   line-height: 1.4;
-  color: var(--color-accent-text);
+  color: var(--color-accent);
 }
 
 .stock-pill {
@@ -1815,7 +1832,7 @@ code:focus-visible {
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
-  background: radial-gradient(circle at 20% 15%, #115e59 0%, #0f172a 55%, #020617 100%);
+  background: radial-gradient(circle at 20% 15%, #4c0519 0%, #09090b 55%, #000000 100%);
 }
 
 .auth-center-wrap {
@@ -2128,9 +2145,9 @@ code:focus-visible {
   min-height: 36px;
   padding: 3px 10px 3px 5px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  border: 1px solid var(--color-divider);
+  background: var(--color-surface-subtle);
+  color: var(--color-navy);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -2139,7 +2156,7 @@ code:focus-visible {
 }
 
 .account-chip-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--color-divider);
 }
 
 .account-mini-av {
@@ -2165,9 +2182,9 @@ code:focus-visible {
 
 .btn-hdr-cust {
   min-height: 36px;
-  padding: 4px 12px;
-  border-radius: 8px;
-  border: 1px solid #14b8a6;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-accent);
   background: var(--color-accent);
   color: #ffffff;
   font-family: inherit;
@@ -2177,13 +2194,18 @@ code:focus-visible {
   cursor: pointer;
 }
 
+.btn-hdr-cust:hover {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+
 .btn-logout-hdr {
   min-height: 36px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: transparent;
-  color: #e2e8f0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-navy);
+  color: #ffffff;
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -2192,8 +2214,164 @@ code:focus-visible {
 }
 
 .btn-logout-hdr:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--color-navy-mid);
+}
+
+/* ===== HERO BANNER SỰ KIỆN NỔI BẬT KIỂU FLIP.VN ===== */
+.flip-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: 24px 28px;
   color: #ffffff;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 210px;
+  box-shadow: 0 18px 36px -10px rgba(9, 9, 11, 0.28);
+}
+
+.flip-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(95deg, rgba(9, 9, 11, 0.88) 0%, rgba(9, 9, 11, 0.52) 60%, rgba(9, 9, 11, 0.2) 100%);
+  pointer-events: none;
+}
+
+.flip-hero-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.flip-hero-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hero-live-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.hero-cat-pill {
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.flip-hero-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #ffffff;
+}
+
+.flip-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #e4e4e7;
+}
+
+.flip-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.flip-hero-price {
+  display: flex;
+  flex-direction: column;
+}
+
+.flip-hero-price span {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #d4d4d8;
+}
+
+.flip-hero-price strong {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #ffffff;
+}
+
+.flip-hero-cta {
+  border-radius: 999px;
+  padding: 8px 20px;
+}
+
+.flip-hero-nav {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.hero-arrow-btn {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(9, 9, 11, 0.55);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.hero-arrow-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.hero-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hero-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.4);
+  cursor: pointer;
+  transition: width 150ms ease, background-color 150ms ease;
+}
+
+.hero-dot.is-on {
+  width: 24px;
+  background: #ffffff;
 }
 
 .storefront-guarantee {
@@ -2211,8 +2389,8 @@ code:focus-visible {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 18px;
-  border-radius: 12px;
-  background: linear-gradient(125deg, #0f172a 0%, #0f766e 100%);
+  border-radius: 14px;
+  background: linear-gradient(125deg, #09090b 0%, #881337 100%);
   color: #ffffff;
 }
 
@@ -2222,7 +2400,7 @@ code:focus-visible {
   font-size: 14px;
   font-weight: 700;
   line-height: 1.4;
-  color: #5eead4;
+  color: #fda4af;
 }
 
 .hero-banner-title {
@@ -2235,9 +2413,9 @@ code:focus-visible {
 
 .btn-hero-cta {
   min-height: 40px;
-  padding: 6px 14px;
-  border-radius: 8px;
-  border: 1.5px solid #5eead4;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1.5px solid #fda4af;
   background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
   font-family: inherit;
@@ -2379,7 +2557,7 @@ code:focus-visible {
 .eticket-header {
   padding: 14px 16px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #0f172a 0%, #0f766e 100%);
+  background: linear-gradient(135deg, #09090b 0%, #be123c 100%);
   color: #ffffff;
   display: flex;
   flex-direction: column;
@@ -2391,7 +2569,7 @@ code:focus-visible {
   font-family: var(--font-mono);
   font-size: 14px;
   line-height: 1.4;
-  color: #99f6e4;
+  color: #fecdd3;
 }
 
 .eticket-code {
@@ -2409,6 +2587,67 @@ code:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.eticket-body-qr {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.eticket-info-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.eticket-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--color-divider);
+  flex-shrink: 0;
+}
+
+.qr-svg-lg {
+  width: 96px;
+  height: 96px;
+  display: block;
+}
+
+.qr-svg-sm {
+  width: 72px;
+  height: 72px;
+  display: block;
+}
+
+.qr-hint-txt {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.eticket-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.eticket-card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .eticket-event {
@@ -2492,6 +2731,12 @@ code:focus-visible {
     flex-wrap: wrap;
   }
 
+  .flip-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 20px;
+  }
+
   .product-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2541,12 +2786,18 @@ code:focus-visible {
   }
 
   .product-grid,
+  .my-tickets-grid,
   .kpi-row,
   .kpi-3,
   .create-two-col,
   .tech-telemetry,
   .evidence-metrics {
     grid-template-columns: 1fr;
+  }
+
+  .eticket-body-qr {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .field-input,

@@ -6,8 +6,11 @@ import {
   IconAlertTriangle,
   IconBolt,
   IconBookmarkCheck,
+  IconCalendar,
   IconCheck,
   IconCheckCircle,
+  IconChevronLeft,
+  IconChevronRight,
   IconContainer,
   IconCopy,
   IconDatabase,
@@ -15,6 +18,7 @@ import {
   IconGrid,
   IconList,
   IconLogOut,
+  IconMapPin,
   IconPlus,
   IconRefresh,
   IconSearch,
@@ -24,6 +28,7 @@ import {
   IconUser,
   IconUsers,
   PosterArtwork,
+  QrMatrixSvg,
 } from './Icons.jsx';
 
 const PAGE_SIZE = 12;
@@ -115,6 +120,20 @@ function formatShortDate(isoStr) {
 function getInitial(name) {
   const s = String(name || '').trim();
   return s ? s[0].toUpperCase() : 'K';
+}
+
+function extractCity(eventName) {
+  const s = String(eventName || '').toLowerCase();
+  if (s.includes('tp.hcm') || s.includes('sài gòn') || s.includes('bến thành') || s.includes('hồ xuân hương')) {
+    return 'TP. Hồ Chí Minh';
+  }
+  if (s.includes('hà nội') || s.includes('bát tràng') || s.includes('thăng long')) {
+    return 'Hà Nội';
+  }
+  if (s.includes('đà nẵng') || s.includes('bà nà')) {
+    return 'Đà Nẵng';
+  }
+  return 'Toàn quốc';
 }
 
 function getPosterTheme(category, id) {
@@ -1060,9 +1079,10 @@ function Users({ onTechInfo, onCountChange }) {
 /* ===== ỨNG DỤNG ĐẶT VÉ KHÁCH HÀNG, QUẢN TRỊ VÉ/NHÂN SỰ & HỆ PHÂN TÁN ===== */
 export default function App() {
   const [session, setSession] = useState(() => loadSavedSession());
-  const [showAuthScreen, setShowAuthScreen] = useState(() => !loadSavedSession());
+  const [showAuthScreen, setShowAuthScreen] = useState(false);
   const [authInitialPortal, setAuthInitialPortal] = useState('customer');
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [heroIdx, setHeroIdx] = useState(0);
 
   const [bookingTarget, setBookingTarget] = useState(null);
   const [pendingBookTicket, setPendingBookTicket] = useState(null);
@@ -1629,7 +1649,7 @@ export default function App() {
               onClick={() => setActiveView('tickets')}
             >
               <IconTicket />
-              <span>{isStaffOrAdmin ? 'Quản lý vé' : 'Sự kiện'}</span>
+              <span>{isStaffOrAdmin ? 'Quản lý vé' : 'Khám phá'}</span>
               <span className="tab-pill">{total}</span>
             </button>
 
@@ -1923,17 +1943,97 @@ export default function App() {
                 </div>
               </div>
             ) : (
-              <div className="customer-hero-banner">
-                <div>
-                  <span className="hero-kicker">SÀN VÉ SỰ KIỆN TRỰC TUYẾN</span>
-                  <h2 className="hero-banner-title">Săn vé Concert, Hội thảo Công nghệ &amp; Thể thao giá tốt nhất</h2>
-                </div>
-                {!session && (
-                  <button type="button" className="btn-hero-cta" onClick={() => openLoginPortal('customer')}>
-                    Đăng nhập / Đăng ký để đặt vé →
-                  </button>
-                )}
-              </div>
+              (() => {
+                const featuredList = items.slice(0, 3);
+                const activeHero = featuredList[heroIdx % Math.max(1, featuredList.length)];
+                if (!hasActiveFilter && activeHero) {
+                  const heroTheme = getPosterTheme(activeHero.category, activeHero.id);
+                  const heroQty = Number(activeHero.quantity);
+                  return (
+                    <section className={`flip-hero ${heroTheme.cls}`} aria-label="Sự kiện nổi bật">
+                      <PosterArtwork kind={heroTheme.icon} />
+                      <div className="flip-hero-scrim" aria-hidden="true" />
+                      <div className="flip-hero-inner">
+                        <div className="flip-hero-badges">
+                          <span className="hero-live-pill">● ĐANG MỞ BÁN</span>
+                          <span className="hero-cat-pill">{activeHero.category || 'Sự kiện'}</span>
+                        </div>
+                        <h2 className="flip-hero-title">{activeHero.event}</h2>
+                        <div className="flip-hero-meta">
+                          <span className="inline-flex-icon">
+                            <IconMapPin className="icon-16" />
+                            <span>{extractCity(activeHero.event)}</span>
+                          </span>
+                          <span className="inline-flex-icon">
+                            <IconCalendar className="icon-16" />
+                            <span>Còn {heroQty.toLocaleString('vi-VN')} vé</span>
+                          </span>
+                        </div>
+                        <div className="flip-hero-actions">
+                          <div className="flip-hero-price">
+                            <span>Giá từ</span>
+                            <strong>{Number(activeHero.price).toLocaleString('vi-VN')} đ</strong>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-primary flip-hero-cta"
+                            disabled={heroQty <= 0}
+                            onClick={() => handleCustomerClickBook(activeHero)}
+                          >
+                            <IconTicket className="icon-18" />
+                            <span>{heroQty > 0 ? 'Đặt vé ngay' : 'Đã hết vé'}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {featuredList.length > 1 && (
+                        <div className="flip-hero-nav">
+                          <button
+                            type="button"
+                            className="hero-arrow-btn"
+                            aria-label="Sự kiện nổi bật trước"
+                            onClick={() => setHeroIdx(i => (i - 1 + featuredList.length) % featuredList.length)}
+                          >
+                            <IconChevronLeft className="icon-18" />
+                          </button>
+                          <div className="hero-dots" role="group" aria-label="Chọn sự kiện nổi bật">
+                            {featuredList.map((f, idx) => (
+                              <button
+                                key={f.id}
+                                type="button"
+                                className={`hero-dot${idx === (heroIdx % featuredList.length) ? ' is-on' : ''}`}
+                                aria-label={`Sự kiện ${idx + 1}: ${f.event}`}
+                                onClick={() => setHeroIdx(idx)}
+                              />
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            className="hero-arrow-btn"
+                            aria-label="Sự kiện nổi bật tiếp theo"
+                            onClick={() => setHeroIdx(i => (i + 1) % featuredList.length)}
+                          >
+                            <IconChevronRight className="icon-18" />
+                          </button>
+                        </div>
+                      )}
+                    </section>
+                  );
+                }
+                return (
+                  <div className="customer-hero-banner">
+                    <div>
+                      <span className="hero-kicker">KHÁM PHÁ SỰ KIỆN</span>
+                      <h2 className="hero-banner-title">Săn vé Concert, Hội thảo Công nghệ &amp; Thể thao giá tốt nhất</h2>
+                    </div>
+                    {!session && (
+                      <button type="button" className="btn-hero-cta" onClick={() => openLoginPortal('customer')}>
+                        Đăng nhập / Đăng ký →
+                      </button>
+                    )}
+                  </div>
+                );
+              })()
             )}
 
             {quickCategories.length > 0 && (
@@ -2012,30 +2112,41 @@ export default function App() {
                   const theme = getPosterTheme(t.category, t.id);
                   const qty = Number(t.quantity);
                   const isConfirming = confirmDeleteTicketId === t.id;
+                  const city = extractCity(t.event);
                   return (
                     <li key={t.id} className="product-card">
                       <div className={`product-poster ${theme.cls}`}>
                         <PosterArtwork kind={theme.icon} />
-                        <span className="ticket-id-badge">#{t.id}</span>
+                        {isStaffOrAdmin ? (
+                          <span className="ticket-id-badge">#{t.id}</span>
+                        ) : (
+                          <span className={`poster-status-pill${qty <= 0 ? ' is-soldout' : qty <= 10 ? ' is-low' : ''}`}>
+                            {qty <= 0 ? 'Hết vé' : qty <= 10 ? 'Sắp hết' : 'Đang mở bán'}
+                          </span>
+                        )}
                         <span className="poster-cat-pill">{t.category || 'Khac'}</span>
                       </div>
 
                       <div className="product-body">
                         <h3 className="product-title">{t.event}</h3>
 
-                        <div className="ticket-perforation" aria-hidden="true">
-                          <span className="punch-left" />
-                          <span className="punch-line" />
-                          <span className="punch-right" />
+                        <div className="card-meta-row">
+                          <span className="inline-flex-icon">
+                            <IconMapPin className="icon-14" />
+                            <span>{city}</span>
+                          </span>
+                          <span className={`stock-pill${qty <= 10 ? ' is-low' : ''}`}>
+                            {qty > 0 ? `Còn ${qty.toLocaleString('vi-VN')}` : 'Hết vé'}
+                          </span>
                         </div>
 
                         <div className="product-footer">
-                          <span className="product-price">
-                            {Number(t.price).toLocaleString('vi-VN')} đ
-                          </span>
-                          <span className={`stock-pill${qty <= 10 ? ' is-low' : ''}`}>
-                            {qty > 0 ? `Tồn: ${qty.toLocaleString('vi-VN')}` : 'Hết vé'}
-                          </span>
+                          <div className="price-stack">
+                            <span className="price-prefix">Từ</span>
+                            <span className="product-price">
+                              {Number(t.price).toLocaleString('vi-VN')} đ
+                            </span>
+                          </div>
                         </div>
 
                         <div className="card-admin-bar">
@@ -2230,14 +2341,21 @@ export default function App() {
                 <div className="my-tickets-grid">
                   {myBookings.map((b, idx) => (
                     <article key={`${b.code}-${idx}`} className="eticket-card">
-                      <div className="eticket-card-top">
-                        <span className="active-tag">{b.category}</span>
-                        <strong className="mono-num eticket-badge-code">#{b.code}</strong>
-                      </div>
-                      <h3 className="eticket-card-title">{b.event}</h3>
-                      <div className="eticket-card-bottom">
-                        <span>Số lượng: <b>{b.quantity} vé</b></span>
-                        <strong className="product-price">{Number(b.total_price).toLocaleString('vi-VN')} đ</strong>
+                      <div className="eticket-card-row">
+                        <div className="eticket-card-main">
+                          <div className="eticket-card-top">
+                            <span className="active-tag">{b.category}</span>
+                            <strong className="mono-num eticket-badge-code">#{b.code}</strong>
+                          </div>
+                          <h3 className="eticket-card-title">{b.event}</h3>
+                          <div className="eticket-card-bottom">
+                            <span>Số lượng: <b>{b.quantity} vé</b></span>
+                            <strong className="product-price">{Number(b.total_price).toLocaleString('vi-VN')} đ</strong>
+                          </div>
+                        </div>
+                        <div className="eticket-qr-wrap">
+                          <QrMatrixSvg code={b.code} className="qr-svg qr-svg-sm" />
+                        </div>
                       </div>
                     </article>
                   ))}
