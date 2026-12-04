@@ -124,17 +124,30 @@ function getInitial(name) {
 
 function extractCity(eventName) {
   const s = String(eventName || '').toLowerCase();
-  if (s.includes('tp.hcm') || s.includes('sài gòn') || s.includes('bến thành') || s.includes('hồ xuân hương')) {
+  if (s.includes('tp.hcm') || s.includes('sài gòn') || s.includes('bến thành') || s.includes('hồ xuân hương') || s.includes('lan anh') || s.includes('hoà bình') || s.includes('nguyễn huệ')) {
     return 'TP. Hồ Chí Minh';
   }
   if (s.includes('hà nội') || s.includes('bát tràng') || s.includes('thăng long')) {
     return 'Hà Nội';
+  }
+  if (s.includes('hội an')) {
+    return 'Hội An';
   }
   if (s.includes('đà nẵng') || s.includes('bà nà')) {
     return 'Đà Nẵng';
   }
   return 'Toàn quốc';
 }
+
+const CATEGORY_ORDER = [
+  'Âm nhạc',
+  'Sân khấu',
+  'Thể thao',
+  'Công nghệ',
+  'Triển lãm',
+  'Workshop',
+  'Giải trí',
+];
 
 function getPosterTheme(category, id, eventName = '') {
   const cat = String(category || '').toLowerCase();
@@ -181,6 +194,146 @@ function getPosterTheme(category, id, eventName = '') {
     { cls: 'poster-royal', icon: 'stage', img: '/posters/stage-theater.jpg' },
   ];
   return variants[(Number(id) || 0) % variants.length];
+}
+
+function EventCard({
+  t,
+  isStaffOrAdmin,
+  isConfirming,
+  deletingTicketId,
+  onEdit,
+  onAskDelete,
+  onCancelDelete,
+  onDelete,
+  onBook,
+}) {
+  const theme = getPosterTheme(t.category, t.id, t.event);
+  const qty = Number(t.quantity);
+  const city = extractCity(t.event);
+  const tiers = Array.isArray(t.tiers) ? t.tiers : [];
+  const minPrice = tiers.length > 0
+    ? Math.min(...tiers.map(tr => Number(tr.price)))
+    : Number(t.price);
+
+  return (
+    <li className="product-card">
+      <div className={`product-poster ${theme.cls}`}>
+        <PosterArtwork kind={theme.icon} />
+        <img
+          className="poster-photo"
+          src={theme.img}
+          alt=""
+          loading="lazy"
+          aria-hidden="true"
+          onError={e => { e.currentTarget.style.display = 'none'; }}
+        />
+        <div className="poster-photo-scrim" aria-hidden="true" />
+        {isStaffOrAdmin ? (
+          <span className="ticket-id-badge">#{t.id}</span>
+        ) : (
+          <span className={`poster-status-pill${qty <= 0 ? ' is-soldout' : qty <= 10 ? ' is-low' : ''}`}>
+            {qty <= 0 ? 'Hết vé' : qty <= 10 ? 'Sắp hết' : 'Đang mở bán'}
+          </span>
+        )}
+        <span className="poster-cat-pill">{t.category || 'Khac'}</span>
+      </div>
+
+      <div className="product-body">
+        <h3 className="product-title">{t.event}</h3>
+
+        {!isStaffOrAdmin && tiers.length > 0 && (
+          <div className="tier-chip-row" aria-label="Các hạng vé">
+            {tiers.slice(0, 3).map(tr => (
+              <span key={tr.id || tr.name} className="tier-chip" title={`${tr.name} — ${Number(tr.price).toLocaleString('vi-VN')} đ`}>
+                {tr.name}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="card-meta-row">
+          <span className="inline-flex-icon">
+            <IconMapPin className="icon-14" />
+            <span>{city}</span>
+          </span>
+          <span className={`stock-pill${qty <= 10 ? ' is-low' : ''}`}>
+            {qty > 0 ? `Còn ${qty.toLocaleString('vi-VN')}` : 'Hết vé'}
+          </span>
+        </div>
+
+        <div className="product-footer">
+          <div className="price-stack">
+            <span className="price-prefix">Từ</span>
+            <span className="product-price">
+              {minPrice.toLocaleString('vi-VN')} đ
+            </span>
+          </div>
+          {tiers.length > 1 && (
+            <span className="tier-count-pill">{tiers.length} hạng vé</span>
+          )}
+        </div>
+
+        <div className="card-admin-bar">
+          {isStaffOrAdmin ? (
+            isConfirming ? (
+              <div className="confirm-inline full-w">
+                <button
+                  type="button"
+                  className="btn-danger btn-compact flex-1"
+                  disabled={deletingTicketId === t.id}
+                  onClick={() => onDelete(t)}
+                >
+                  {deletingTicketId === t.id ? '...' : 'Xoá ngay'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-compact"
+                  onClick={onCancelDelete}
+                >
+                  Huỷ
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn-secondary btn-compact flex-1"
+                  onClick={() => onEdit(t)}
+                >
+                  <IconEdit className="icon-14" />
+                  <span>Sửa vé</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger-outline btn-compact"
+                  onClick={() => onAskDelete(t.id)}
+                >
+                  <IconTrash className="icon-14" />
+                  <span>Xoá</span>
+                </button>
+              </>
+            )
+          ) : (
+            <button
+              type="button"
+              className="btn-primary btn-compact full-w"
+              disabled={qty <= 0}
+              onClick={() => onBook(t)}
+            >
+              {qty > 0 ? (
+                <>
+                  <IconTicket className="icon-16" />
+                  <span>Đặt vé ngay</span>
+                </>
+              ) : (
+                'Đã hết vé'
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+    </li>
+  );
 }
 
 /* ===== BẢN ĐỒ TOPOLOGY SỐNG & KIỂM TRA SỨC KHOẺ CỤM (MÀN HÌNH KỸ THUẬT) ===== */
@@ -1110,6 +1263,7 @@ export default function App() {
   const [techState, setTechState] = useState({ tickets: null, users: null });
 
   const [items, setItems] = useState([]);
+  const [allItems, setAllItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
@@ -1137,7 +1291,7 @@ export default function App() {
   const [editingTicket, setEditingTicket] = useState(null);
   const [confirmDeleteTicketId, setConfirmDeleteTicketId] = useState(null);
   const [deletingTicketId, setDeletingTicketId] = useState(null);
-  const [form, setForm] = useState({ event: '', category: '', price: '', quantity: '' });
+  const [form, setForm] = useState({ event: '', category: '', price: '', quantity: '', tiers: [] });
   const [createStatus, setCreateStatus] = useState({ type: '', text: '' });
   const [storeBannerNotice, setStoreBannerNotice] = useState('');
   const [creating, setCreating] = useState(false);
@@ -1280,6 +1434,22 @@ export default function App() {
     })();
     return () => { active = false; };
   }, [reloadNonce]);
+
+  useEffect(() => {
+    if (isStaffOrAdmin) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    (async () => {
+      const r = await api('/api/tickets', { signal: controller.signal });
+      if (active && !r.aborted && r.ok && Array.isArray(r.body.items)) {
+        setAllItems(r.body.items);
+      }
+    })();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [reloadNonce, isStaffOrAdmin]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1485,7 +1655,7 @@ export default function App() {
 
   const openAddTicketModal = () => {
     setEditingTicket(null);
-    setForm({ event: '', category: '', price: '', quantity: '' });
+    setForm({ event: '', category: '', price: '', quantity: '', tiers: [] });
     setCreateStatus({ type: '', text: '' });
     setShowTicketModal(true);
     setTimeout(() => ticketEventInputRef.current?.focus(), 20);
@@ -1494,15 +1664,44 @@ export default function App() {
   const openEditTicketModal = (ticket) => {
     setEditingTicket(ticket);
     setConfirmDeleteTicketId(null);
+    const existingTiers = Array.isArray(ticket.tiers)
+      ? ticket.tiers.map(tr => ({
+          name: tr.name || '',
+          price: String(tr.price ?? ''),
+          quantity: String(tr.quantity ?? ''),
+        }))
+      : [];
     setForm({
       event: ticket.event,
       category: ticket.category || '',
       price: String(ticket.price),
       quantity: String(ticket.quantity),
+      tiers: existingTiers,
     });
     setCreateStatus({ type: '', text: '' });
     setShowTicketModal(true);
     setTimeout(() => ticketEventInputRef.current?.focus(), 20);
+  };
+
+  const handleAddTierRow = () => {
+    setForm(prev => {
+      if (prev.tiers.length >= 6) return prev;
+      return { ...prev, tiers: [...prev.tiers, { name: '', price: prev.price || '', quantity: '' }] };
+    });
+  };
+
+  const handleUpdateTierRow = (idx, field, val) => {
+    setForm(prev => ({
+      ...prev,
+      tiers: prev.tiers.map((row, i) => (i === idx ? { ...row, [field]: val } : row)),
+    }));
+  };
+
+  const handleRemoveTierRow = (idx) => {
+    setForm(prev => ({
+      ...prev,
+      tiers: prev.tiers.filter((_, i) => i !== idx),
+    }));
   };
 
   const handleDeleteTicket = async (ticket) => {
@@ -1547,31 +1746,67 @@ export default function App() {
       return;
     }
 
-    const parsedPrice = Number(rawPrice);
-    if (!rawPrice || Number.isNaN(parsedPrice) || !Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 9999999999.99) {
-      setCreateStatus({ type: 'error', text: 'Giá vé không hợp lệ (vd: 150000).' });
-      ticketPriceInputRef.current?.focus();
-      return;
-    }
+    const hasFormTiers = Array.isArray(form.tiers) && form.tiers.length > 0;
+    let parsedPrice = 0;
+    let parsedQty = 0;
+    let parsedTiers = null;
 
-    if (!rawQty || !/^\d+$/.test(rawQty)) {
-      setCreateStatus({ type: 'error', text: 'Số lượng phải là số nguyên không âm (vd: 100).' });
-      ticketQtyInputRef.current?.focus();
-      return;
+    if (hasFormTiers) {
+      parsedTiers = [];
+      for (let i = 0; i < form.tiers.length; i++) {
+        const row = form.tiers[i];
+        const tName = String(row.name || '').trim();
+        const tRawPrice = String(row.price ?? '').trim();
+        const tRawQty = String(row.quantity ?? '').trim();
+        if (!tName || tName.length > 50) {
+          setCreateStatus({ type: 'error', text: `Hạng vé #${i + 1}: tên hạng vé từ 1 đến 50 ký tự.` });
+          return;
+        }
+        const tPrice = Number(tRawPrice);
+        if (!tRawPrice || Number.isNaN(tPrice) || !Number.isFinite(tPrice) || tPrice < 0 || tPrice > 9999999999.99) {
+          setCreateStatus({ type: 'error', text: `Hạng vé "${tName}": giá vé không hợp lệ.` });
+          return;
+        }
+        if (!tRawQty || !/^\d+$/.test(tRawQty)) {
+          setCreateStatus({ type: 'error', text: `Hạng vé "${tName}": số lượng phải là số nguyên không âm.` });
+          return;
+        }
+        parsedTiers.push({ name: tName, price: tPrice, quantity: Number(tRawQty) });
+      }
+      parsedPrice = Math.min(...parsedTiers.map(t => t.price));
+      parsedQty = parsedTiers.reduce((s, t) => s + t.quantity, 0);
+    } else {
+      parsedPrice = Number(rawPrice);
+      if (!rawPrice || Number.isNaN(parsedPrice) || !Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 9999999999.99) {
+        setCreateStatus({ type: 'error', text: 'Giá vé không hợp lệ (vd: 150000).' });
+        ticketPriceInputRef.current?.focus();
+        return;
+      }
+
+      if (!rawQty || !/^\d+$/.test(rawQty)) {
+        setCreateStatus({ type: 'error', text: 'Số lượng phải là số nguyên không âm (vd: 100).' });
+        ticketQtyInputRef.current?.focus();
+        return;
+      }
+      parsedQty = Number(rawQty);
     }
-    const parsedQty = Number(rawQty);
 
     setCreating(true);
     setCreateStatus({ type: '', text: '' });
 
+    const isEdit = Boolean(editingTicket);
     const payload = {
       event: trimmedEvent,
       price: parsedPrice,
       quantity: parsedQty,
     };
     if (trimmedCat) payload.category = trimmedCat;
+    if (hasFormTiers) {
+      payload.tiers = parsedTiers;
+    } else if (isEdit) {
+      payload.tiers = [];
+    }
 
-    const isEdit = Boolean(editingTicket);
     const url = isEdit ? `/api/tickets/${editingTicket.id}` : '/api/tickets';
     const method = isEdit ? 'PUT' : 'POST';
 
@@ -1587,7 +1822,7 @@ export default function App() {
       setCreateStatus({ type: 'success', text: msg });
       setStoreBannerNotice(msg);
       setEditingTicket(null);
-      setForm({ event: '', category: '', price: '', quantity: '' });
+      setForm({ event: '', category: '', price: '', quantity: '', tiers: [] });
       setReloadNonce(n => n + 1);
       setShowTicketModal(false);
     } else {
@@ -1610,6 +1845,36 @@ export default function App() {
 
   const pageQuantitySum = items.reduce((s, t) => s + Number(t.quantity || 0), 0);
   const lowStockCount = items.filter(t => Number(t.quantity) <= 10).length;
+
+  const catalogItems = allItems.length > 0 ? allItems : items;
+  const showCategorySections = !isStaffOrAdmin && !hasActiveFilter && ticketLayout === 'grid';
+  const groupedSections = (() => {
+    if (!showCategorySections) return [];
+    const map = new Map();
+    for (const item of catalogItems) {
+      const cat = item.category || 'Khac';
+      if (!map.has(cat)) map.set(cat, []);
+      map.get(cat).push(item);
+    }
+    const orderedKeys = Array.from(map.keys()).sort((a, b) => {
+      const ia = CATEGORY_ORDER.indexOf(a);
+      const ib = CATEGORY_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b, 'vi');
+    });
+    return orderedKeys.map(cat => ({ category: cat, items: map.get(cat) }));
+  })();
+
+  const formHasTiers = Array.isArray(form.tiers) && form.tiers.length > 0;
+  const derivedTierPrices = formHasTiers
+    ? form.tiers.map(tr => Number(tr.price)).filter(n => !Number.isNaN(n) && Number.isFinite(n) && n >= 0)
+    : [];
+  const derivedTierMinPrice = derivedTierPrices.length > 0 ? String(Math.min(...derivedTierPrices)) : '';
+  const derivedTierTotalQty = formHasTiers
+    ? String(form.tiers.reduce((s, tr) => s + (/^\d+$/.test(String(tr.quantity).trim()) ? Number(tr.quantity) : 0), 0))
+    : '';
 
   // Khi đang ở màn hình Cổng Đăng nhập / Đăng ký 2 phân luồng
   if (showAuthScreen && !session) {
@@ -1959,11 +2224,15 @@ export default function App() {
               </div>
             ) : (
               (() => {
-                const featuredList = items.slice(0, 3);
+                const featuredList = catalogItems.slice(0, 3);
                 const activeHero = featuredList[heroIdx % Math.max(1, featuredList.length)];
                 if (!hasActiveFilter && activeHero) {
                   const heroTheme = getPosterTheme(activeHero.category, activeHero.id, activeHero.event);
                   const heroQty = Number(activeHero.quantity);
+                  const heroTiers = Array.isArray(activeHero.tiers) ? activeHero.tiers : [];
+                  const heroMinPrice = heroTiers.length > 0
+                    ? Math.min(...heroTiers.map(tr => Number(tr.price)))
+                    : Number(activeHero.price);
                   return (
                     <section className={`flip-hero ${heroTheme.cls}`} aria-label="Sự kiện nổi bật">
                       <PosterArtwork kind={heroTheme.icon} />
@@ -1994,8 +2263,8 @@ export default function App() {
                         </div>
                         <div className="flip-hero-actions">
                           <div className="flip-hero-price">
-                            <span>Giá từ</span>
-                            <strong>{Number(activeHero.price).toLocaleString('vi-VN')} đ</strong>
+                            <span>{heroTiers.length > 1 ? `${heroTiers.length} hạng vé · Từ` : 'Giá từ'}</span>
+                            <strong>{heroMinPrice.toLocaleString('vi-VN')} đ</strong>
                           </div>
                           <button
                             type="button"
@@ -2128,121 +2397,65 @@ export default function App() {
               </div>
             )}
 
-            {/* Chế độ 1: Thẻ vé trực quan có nút Sửa / Xoá quản trị */}
-            {items.length > 0 && ticketLayout === 'grid' && (
-              <ul className="product-grid">
-                {items.map(t => {
-                  const theme = getPosterTheme(t.category, t.id, t.event);
-                  const qty = Number(t.quantity);
-                  const isConfirming = confirmDeleteTicketId === t.id;
-                  const city = extractCity(t.event);
-                  return (
-                    <li key={t.id} className="product-card">
-                      <div className={`product-poster ${theme.cls}`}>
-                        <PosterArtwork kind={theme.icon} />
-                        <img
-                          className="poster-photo"
-                          src={theme.img}
-                          alt=""
-                          loading="lazy"
-                          aria-hidden="true"
-                          onError={e => { e.currentTarget.style.display = 'none'; }}
+            {/* Chế độ khách hàng trang chủ: phân khu theo từng danh mục kiểu Flip.vn */}
+            {showCategorySections && groupedSections.length > 0 && (
+              <div className="cat-sections-wrap">
+                {groupedSections.map((sec, idx) => (
+                  <section
+                    key={sec.category}
+                    className="cat-section"
+                    aria-labelledby={`cat-sec-title-${idx}`}
+                  >
+                    <div className="cat-section-head">
+                      <div className="cat-section-heading">
+                        <h2 id={`cat-sec-title-${idx}`} className="cat-section-title">{sec.category}</h2>
+                        <span className="cat-section-count">{sec.items.length} sự kiện</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-link-more"
+                        onClick={() => {
+                          selectCategory(sec.category);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                      >
+                        Xem tất cả →
+                      </button>
+                    </div>
+                    <ul className="product-grid">
+                      {sec.items.slice(0, 4).map(t => (
+                        <EventCard
+                          key={t.id}
+                          t={t}
+                          isStaffOrAdmin={false}
+                          isConfirming={false}
+                          deletingTicketId={null}
+                          onBook={handleCustomerClickBook}
                         />
-                        <div className="poster-photo-scrim" aria-hidden="true" />
-                        {isStaffOrAdmin ? (
-                          <span className="ticket-id-badge">#{t.id}</span>
-                        ) : (
-                          <span className={`poster-status-pill${qty <= 0 ? ' is-soldout' : qty <= 10 ? ' is-low' : ''}`}>
-                            {qty <= 0 ? 'Hết vé' : qty <= 10 ? 'Sắp hết' : 'Đang mở bán'}
-                          </span>
-                        )}
-                        <span className="poster-cat-pill">{t.category || 'Khac'}</span>
-                      </div>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
 
-                      <div className="product-body">
-                        <h3 className="product-title">{t.event}</h3>
-
-                        <div className="card-meta-row">
-                          <span className="inline-flex-icon">
-                            <IconMapPin className="icon-14" />
-                            <span>{city}</span>
-                          </span>
-                          <span className={`stock-pill${qty <= 10 ? ' is-low' : ''}`}>
-                            {qty > 0 ? `Còn ${qty.toLocaleString('vi-VN')}` : 'Hết vé'}
-                          </span>
-                        </div>
-
-                        <div className="product-footer">
-                          <div className="price-stack">
-                            <span className="price-prefix">Từ</span>
-                            <span className="product-price">
-                              {Number(t.price).toLocaleString('vi-VN')} đ
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="card-admin-bar">
-                          {isStaffOrAdmin ? (
-                            isConfirming ? (
-                              <div className="confirm-inline full-w">
-                                <button
-                                  type="button"
-                                  className="btn-danger btn-compact flex-1"
-                                  disabled={deletingTicketId === t.id}
-                                  onClick={() => handleDeleteTicket(t)}
-                                >
-                                  {deletingTicketId === t.id ? '...' : 'Xoá ngay'}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn-secondary btn-compact"
-                                  onClick={() => setConfirmDeleteTicketId(null)}
-                                >
-                                  Huỷ
-                                </button>
-                              </div>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn-secondary btn-compact flex-1"
-                                  onClick={() => openEditTicketModal(t)}
-                                >
-                                  <IconEdit className="icon-14" />
-                                  <span>Sửa vé</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn-danger-outline btn-compact"
-                                  onClick={() => setConfirmDeleteTicketId(t.id)}
-                                >
-                                  <IconTrash className="icon-14" />
-                                  <span>Xoá</span>
-                                </button>
-                              </>
-                            )
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn-primary btn-compact full-w"
-                              disabled={qty <= 0}
-                              onClick={() => handleCustomerClickBook(t)}
-                            >
-                              {qty > 0 ? (
-                                <>
-                                  <IconTicket className="icon-16" />
-                                  <span>Đặt vé ngay</span>
-                                </>
-                              ) : (
-                                'Đã hết vé'
-                              )}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
+            {/* Chế độ 1: Thẻ vé trực quan (khi lọc/tìm kiếm hoặc ở chế độ quản trị) */}
+            {!showCategorySections && items.length > 0 && ticketLayout === 'grid' && (
+              <ul className="product-grid">
+                {items.map(t => (
+                  <EventCard
+                    key={t.id}
+                    t={t}
+                    isStaffOrAdmin={isStaffOrAdmin}
+                    isConfirming={confirmDeleteTicketId === t.id}
+                    deletingTicketId={deletingTicketId}
+                    onEdit={openEditTicketModal}
+                    onAskDelete={setConfirmDeleteTicketId}
+                    onCancelDelete={() => setConfirmDeleteTicketId(null)}
+                    onDelete={handleDeleteTicket}
+                    onBook={handleCustomerClickBook}
+                  />
+                ))}
               </ul>
             )}
 
@@ -2324,7 +2537,7 @@ export default function App() {
             )}
           </section>
 
-          {totalPages > 1 && (
+          {!showCategorySections && totalPages > 1 && (
             <nav className="pagination-bar" aria-label="Phân trang">
               <button
                 type="button"
@@ -2380,6 +2593,11 @@ export default function App() {
                             <strong className="mono-num eticket-badge-code">#{b.code}</strong>
                           </div>
                           <h3 className="eticket-card-title">{b.event}</h3>
+                          {b.tier_name && (
+                            <div className="tier-chip-row">
+                              <span className="tier-chip">Hạng: {b.tier_name}</span>
+                            </div>
+                          )}
                           <div className="eticket-card-bottom">
                             <span>Số lượng: <b>{b.quantity} vé</b></span>
                             <strong className="product-price">{Number(b.total_price).toLocaleString('vi-VN')} đ</strong>
@@ -2531,11 +2749,12 @@ export default function App() {
                     id="ticket-price-input"
                     type="text"
                     inputMode="numeric"
-                    className="field-input"
+                    className={`field-input${formHasTiers ? ' field-readonly' : ''}`}
                     placeholder="450000"
-                    value={form.price}
+                    value={formHasTiers ? derivedTierMinPrice : form.price}
                     onChange={e => setForm({ ...form, price: e.target.value })}
-                    required
+                    disabled={formHasTiers}
+                    required={!formHasTiers}
                   />
                 </div>
 
@@ -2546,13 +2765,78 @@ export default function App() {
                     id="ticket-qty-input"
                     type="text"
                     inputMode="numeric"
-                    className="field-input"
+                    className={`field-input${formHasTiers ? ' field-readonly' : ''}`}
                     placeholder="100"
-                    value={form.quantity}
+                    value={formHasTiers ? derivedTierTotalQty : form.quantity}
                     onChange={e => setForm({ ...form, quantity: e.target.value })}
-                    required
+                    disabled={formHasTiers}
+                    required={!formHasTiers}
                   />
                 </div>
+              </div>
+
+              {formHasTiers && (
+                <p className="field-hint">Tự tính từ các hạng vé bên dưới (giá thấp nhất &amp; tổng tồn kho).</p>
+              )}
+
+              <div className="tier-editor">
+                <div className="tier-editor-head">
+                  <span className="field-label">Hạng vé (tuỳ chọn)</span>
+                  {form.tiers.length < 6 && (
+                    <button type="button" className="btn-secondary btn-compact" onClick={handleAddTierRow}>
+                      + Thêm hạng vé
+                    </button>
+                  )}
+                </div>
+
+                {form.tiers.map((tr, idx) => (
+                  <div key={idx} className="tier-editor-row">
+                    <div>
+                      <label className="sr-only" htmlFor={`tier-name-${idx}`}>Tên hạng vé {idx + 1}</label>
+                      <input
+                        id={`tier-name-${idx}`}
+                        type="text"
+                        className="field-input field-input-sm"
+                        placeholder="Tên hạng (VD: VIP)"
+                        maxLength={50}
+                        value={tr.name}
+                        onChange={e => handleUpdateTierRow(idx, 'name', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="sr-only" htmlFor={`tier-price-${idx}`}>Giá hạng vé {idx + 1}</label>
+                      <input
+                        id={`tier-price-${idx}`}
+                        type="text"
+                        inputMode="numeric"
+                        className="field-input field-input-sm"
+                        placeholder="Giá VNĐ"
+                        value={tr.price}
+                        onChange={e => handleUpdateTierRow(idx, 'price', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="sr-only" htmlFor={`tier-qty-${idx}`}>Số lượng hạng vé {idx + 1}</label>
+                      <input
+                        id={`tier-qty-${idx}`}
+                        type="text"
+                        inputMode="numeric"
+                        className="field-input field-input-sm"
+                        placeholder="SL"
+                        value={tr.quantity}
+                        onChange={e => handleUpdateTierRow(idx, 'quantity', e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-danger-outline btn-compact"
+                      aria-label={`Xoá hạng vé ${idx + 1}`}
+                      onClick={() => handleRemoveTierRow(idx)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -2593,6 +2877,7 @@ export default function App() {
       <BookingModal
         open={Boolean(bookingTarget)}
         ticket={bookingTarget}
+        posterImg={bookingTarget ? getPosterTheme(bookingTarget.category, bookingTarget.id, bookingTarget.event).img : ''}
         api={api}
         onClose={() => setBookingTarget(null)}
         onBooked={booking => {

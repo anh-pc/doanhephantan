@@ -60,4 +60,17 @@ INSERT INTO tickets (event, price, quantity, category, created_at) VALUES
   ('Hội thảo Kiến trúc Hệ thống Chịu tải Cao cho Startup',          490000,  75, 'Công nghệ', now() - interval '2 days'),
   ('Tour Đêm Hoàng Thành Thăng Long - Giải mã Hoàng cung',          300000,  48, 'Giải trí',  now() - interval '2 days'),
   ('Workshop Pha chế Cà phê Specialty & Latte Art Cơ bản',          340000,   9, 'Workshop',  now() - interval '1 day'),
-  ('Múa rối nước Thăng Long - Suất diễn đặc biệt tối Thứ Bảy',      200000,  90, 'Sân khấu',  now() - interval '12 hours');
+  ('Múa rối nước Thăng Long - Suất diễn đặc biệt tối Thứ Bảy',      200000,  90, 'Sân khấu',  now() - interval '12 hours'),
+  ('Đại nhạc hội EDM Countdown 2027 - Phố đi bộ Nguyễn Huệ TP.HCM', 990000, 600, 'Âm nhạc',   now() - interval '11 hours'),
+  ('AWS Community Day Vietnam 2026 - TP.HCM',                       200000, 300, 'Công nghệ', now() - interval '10 hours'),
+  ('Workshop Kubernetes & Docker Thực chiến - Hà Nội',              450000,  60, 'Công nghệ', now() - interval '9 hours'),
+  ('Giải Bóng chuyền Nữ Quốc tế VTV Cup - Hà Nội',                  180000, 220, 'Thể thao',  now() - interval '8 hours'),
+  ('Giải Quần vợt Vietnam Open - Sân Lan Anh TP.HCM',               350000, 140, 'Thể thao',  now() - interval '7 hours'),
+  ('Nhạc kịch Những Người Khốn Khổ - Nhà hát Hoà Bình TP.HCM',      750000, 120, 'Sân khấu',  now() - interval '6 hours'),
+  ('Triển lãm Ánh sáng Lumière Sài Gòn - TP.HCM',                   250000, 300, 'Triển lãm', now() - interval '5 hours'),
+  ('Triển lãm Di sản Áo dài Việt Nam - Bảo tàng Phụ nữ Hà Nội',     120000, 200, 'Triển lãm', now() - interval '4 hours'),
+  ('Triển lãm Công nghệ AI & Robot Tương lai - Đà Nẵng',            150000, 260, 'Triển lãm', now() - interval '3 hours'),
+  ('Workshop Vẽ Tranh Sơn Dầu Cho Người Mới - Hà Nội',              390000,  18, 'Workshop',  now() - interval '2 hours'),
+  ('Workshop Làm Nến Thơm & Hoa Khô - TP.HCM',                      260000,  20, 'Workshop',  now() - interval '90 minutes'),
+  ('Vé VinWonders Nam Hội An - Trọn gói Ngày',                      650000, 500, 'Giải trí',  now() - interval '60 minutes'),
+  ('Show Thực cảnh Ký Ức Hội An - Ghế ngồi',                        600000, 240, 'Giải trí',  now() - interval '30 minutes');

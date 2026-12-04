@@ -408,6 +408,78 @@ class TestTicketSearch(unittest.TestCase):
         self.assertEqual(s_overbook, 409)
         http_json("DELETE", f"/api/tickets/{tid}", token=self.admin_token)
 
+    def test_ticket_tiers_and_tier_booking(self):
+        tier_tag = f"ttier-{int(time.time() * 1000)}"
+        s_create, b_create, _ = http_json(
+            "POST",
+            "/api/tickets",
+            payload={
+                "event": f"{tier_tag} Show",
+                "price": 100000,
+                "quantity": 7,
+                "category": "Âm nhạc",
+                "tiers": [
+                    {"name": "Thường", "price": 100000, "quantity": 5},
+                    {"name": "VIP", "price": 250000, "quantity": 2},
+                ],
+            },
+            token=self.admin_token,
+        )
+        self.assertEqual(s_create, 201)
+        ticket = b_create["ticket"]
+        tid = ticket["id"]
+        self.addCleanup(http_json, "DELETE", f"/api/tickets/{tid}", token=self.admin_token)
+        self.assertEqual(ticket["price"], 100000.0)
+        self.assertEqual(ticket["quantity"], 7)
+        self.assertEqual(len(ticket["tiers"]), 2)
+
+        vip_tier = next(t for t in ticket["tiers"] if t["name"] == "VIP")
+
+        # Có hạng vé nhưng không gửi tier_id -> 400
+        s_no_tier, _, _ = http_json(
+            "POST",
+            f"/api/tickets/{tid}/book",
+            payload={"quantity": 1},
+            token=self.customer_token,
+        )
+        self.assertEqual(s_no_tier, 400)
+
+        # Đặt 2 vé VIP -> 200, tổng 500000, tồn kho tổng còn 5
+        s_vip, b_vip, _ = http_json(
+            "POST",
+            f"/api/tickets/{tid}/book",
+            payload={"quantity": 2, "tier_id": vip_tier["id"]},
+            token=self.customer_token,
+        )
+        self.assertEqual(s_vip, 200)
+        self.assertEqual(b_vip["booking"]["tier_name"], "VIP")
+        self.assertEqual(b_vip["booking"]["total_price"], 500000.0)
+        self.assertEqual(b_vip["ticket"]["quantity"], 5)
+
+        # Đặt thêm 1 vé VIP khi hạng VIP đã hết -> 409
+        s_vip_over, _, _ = http_json(
+            "POST",
+            f"/api/tickets/{tid}/book",
+            payload={"quantity": 1, "tier_id": vip_tier["id"]},
+            token=self.customer_token,
+        )
+        self.assertEqual(s_vip_over, 409)
+
+        # Hạng vé âm số lượng -> 400
+        s_bad_tier, _, _ = http_json(
+            "POST",
+            "/api/tickets",
+            payload={
+                "event": f"{tier_tag} BadTier",
+                "price": 100000,
+                "quantity": 1,
+                "category": "Âm nhạc",
+                "tiers": [{"name": "Lỗi", "price": 100000, "quantity": -1}],
+            },
+            token=self.admin_token,
+        )
+        self.assertEqual(s_bad_tier, 400)
+
     def test_users_and_staff_rbac_if_available(self):
         try:
             s_health, _, _ = http_json("GET", "/api/users/health", timeout=3)

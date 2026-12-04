@@ -606,7 +606,8 @@ export function ProfileModal({ open, account, api, onClose, onUpdated }) {
 }
 
 /* ===== MODAL ĐẶT VÉ SỰ KIỆN & VÉ ĐIỆN TỬ DÀNH CHO KHÁCH HÀNG ===== */
-export function BookingModal({ open, ticket, api, onClose, onBooked }) {
+export function BookingModal({ open, ticket, posterImg = '', api, onClose, onBooked }) {
+  const [selectedTierId, setSelectedTierId] = useState(null);
   const [qty, setQty] = useState(1);
   const [bookingBusy, setBookingBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -614,6 +615,9 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
 
   useEffect(() => {
     if (open && ticket) {
+      const tiers = Array.isArray(ticket.tiers) ? ticket.tiers : [];
+      const firstAvail = tiers.find(tr => Number(tr.quantity) > 0);
+      setSelectedTierId(firstAvail ? firstAvail.id : null);
       setQty(1);
       setErrorMsg('');
       setReceipt(null);
@@ -630,19 +634,38 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
   }, [open, onClose]);
 
   if (!ticket) return null;
-  const maxAvail = Math.min(20, Math.max(1, Number(ticket.quantity) || 1));
-  const totalAmount = Number(ticket.price || 0) * qty;
+  const tiers = Array.isArray(ticket.tiers) ? ticket.tiers : [];
+  const hasTiers = tiers.length > 0;
+  const selectedTier = hasTiers ? tiers.find(tr => tr.id === selectedTierId) || null : null;
+  const availStock = hasTiers
+    ? (selectedTier ? Number(selectedTier.quantity) : 0)
+    : Number(ticket.quantity || 0);
+  const maxAvail = Math.min(20, Math.max(1, availStock));
+  const unitPrice = selectedTier ? Number(selectedTier.price) : Number(ticket.price || 0);
+  const totalAmount = unitPrice * qty;
+  const canBook = !bookingBusy && availStock > 0 && (!hasTiers || Boolean(selectedTier));
+
+  const handleSelectTier = (tr) => {
+    setSelectedTierId(tr.id);
+    const nextMax = Math.min(20, Math.max(1, Number(tr.quantity) || 1));
+    setQty(q => Math.min(nextMax, Math.max(1, q)));
+    setErrorMsg('');
+  };
 
   const handleConfirmBook = async (e) => {
     e.preventDefault();
-    if (bookingBusy) return;
+    if (!canBook) return;
     setBookingBusy(true);
     setErrorMsg('');
+
+    const payload = hasTiers
+      ? { quantity: qty, tier_id: selectedTier.id }
+      : { quantity: qty };
 
     const r = await api(`/api/tickets/${ticket.id}/book`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ quantity: qty }),
+      body: JSON.stringify(payload),
     });
     setBookingBusy(false);
 
@@ -670,7 +693,7 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
       <div className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="book-modal-title">
         <div className="modal-header">
           <h2 id="book-modal-title" className="modal-title">
-            {receipt ? 'Đặt vé thành công!' : 'Xác nhận đặt vé sự kiện'}
+            {receipt ? 'Đặt vé thành công!' : 'Chọn hạng vé & đặt mua'}
           </h2>
           <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Đóng">×</button>
         </div>
@@ -696,6 +719,12 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
                     <span>Danh mục</span>
                     <b>{receipt.category}</b>
                   </div>
+                  {receipt.tier_name && (
+                    <div>
+                      <span>Hạng vé</span>
+                      <b>{receipt.tier_name}</b>
+                    </div>
+                  )}
                   <div>
                     <span>Số lượng</span>
                     <b>{receipt.quantity} vé</b>
@@ -719,18 +748,66 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
           </div>
         ) : (
           <form className="seller-form" onSubmit={handleConfirmBook}>
-            <div className="booking-summary-card">
-              <span className="active-tag">{ticket.category || 'Sự kiện'}</span>
-              <h3 className="booking-event-name">{ticket.event}</h3>
-              <div className="booking-price-row">
-                <span>Đơn giá niêm yết:</span>
-                <b>{Number(ticket.price).toLocaleString('vi-VN')} đ / vé</b>
-              </div>
-              <div className="booking-price-row">
-                <span>Còn lại trong kho:</span>
-                <b>{Number(ticket.quantity).toLocaleString('vi-VN')} vé</b>
+            <div className="booking-hero">
+              {posterImg && (
+                <img
+                  className="poster-photo"
+                  src={posterImg}
+                  alt=""
+                  aria-hidden="true"
+                  onError={e => { e.currentTarget.style.display = 'none'; }}
+                />
+              )}
+              <div className="booking-hero-scrim" aria-hidden="true" />
+              <div className="booking-hero-content">
+                <span className="hero-cat-pill">{ticket.category || 'Sự kiện'}</span>
+                <h3 className="booking-hero-title">{ticket.event}</h3>
               </div>
             </div>
+
+            {hasTiers ? (
+              <fieldset className="tier-picker">
+                <legend className="field-label">Chọn hạng vé *</legend>
+                {tiers.map(tr => {
+                  const tQty = Number(tr.quantity);
+                  const soldOut = tQty <= 0;
+                  const isSel = selectedTier?.id === tr.id;
+                  return (
+                    <label
+                      key={tr.id}
+                      className={`tier-option${isSel ? ' is-selected' : ''}${soldOut ? ' is-disabled' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="tier"
+                        className="tier-radio"
+                        checked={isSel}
+                        disabled={soldOut}
+                        onChange={() => handleSelectTier(tr)}
+                      />
+                      <span className="tier-option-main">
+                        <span className="tier-name">{tr.name}</span>
+                        <span className="tier-stock">
+                          {soldOut ? 'Hết vé' : `Còn ${tQty.toLocaleString('vi-VN')} vé`}
+                        </span>
+                      </span>
+                      <span className="tier-price">{Number(tr.price).toLocaleString('vi-VN')} đ</span>
+                    </label>
+                  );
+                })}
+              </fieldset>
+            ) : (
+              <div className="booking-summary-card">
+                <div className="booking-price-row">
+                  <span>Đơn giá niêm yết:</span>
+                  <b>{Number(ticket.price).toLocaleString('vi-VN')} đ / vé</b>
+                </div>
+                <div className="booking-price-row">
+                  <span>Còn lại trong kho:</span>
+                  <b>{Number(ticket.quantity).toLocaleString('vi-VN')} vé</b>
+                </div>
+              </div>
+            )}
 
             <div className="field">
               <label className="field-label" htmlFor="book-qty-input">Chọn số lượng vé muốn đặt *</label>
@@ -738,7 +815,7 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
                 <button
                   type="button"
                   className="btn-secondary qty-btn"
-                  disabled={qty <= 1}
+                  disabled={qty <= 1 || availStock <= 0}
                   onClick={() => setQty(q => Math.max(1, q - 1))}
                   aria-label="Giảm số lượng"
                 >
@@ -749,6 +826,7 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
                   type="number"
                   min={1}
                   max={maxAvail}
+                  disabled={availStock <= 0}
                   className="field-input qty-input"
                   value={qty}
                   onChange={e => {
@@ -759,7 +837,7 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
                 <button
                   type="button"
                   className="btn-secondary qty-btn"
-                  disabled={qty >= maxAvail}
+                  disabled={qty >= maxAvail || availStock <= 0}
                   onClick={() => setQty(q => Math.min(maxAvail, q + 1))}
                   aria-label="Tăng số lượng"
                 >
@@ -769,7 +847,7 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
             </div>
 
             <div className="booking-total-bar">
-              <span>Thành tiền ({qty} vé):</span>
+              <span>{selectedTier ? `${selectedTier.name} × ${qty} vé` : `Thành tiền (${qty} vé):`}</span>
               <strong>{totalAmount.toLocaleString('vi-VN')} đ</strong>
             </div>
 
@@ -782,8 +860,8 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
 
             <div className="modal-footer-actions">
               <button type="button" className="btn-secondary" onClick={onClose}>Huỷ</button>
-              <button type="submit" className="btn-primary" disabled={bookingBusy}>
-                {bookingBusy ? 'Đang xuất mã vé...' : 'Xác nhận đặt vé ngay'}
+              <button type="submit" className="btn-primary" disabled={!canBook}>
+                {bookingBusy ? 'Đang xuất mã vé...' : availStock <= 0 ? 'Đã hết vé' : 'Xác nhận đặt vé ngay'}
               </button>
             </div>
           </form>

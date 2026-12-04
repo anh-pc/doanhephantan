@@ -30,15 +30,53 @@ HOSTNAME = os.environ.get("INSTANCE_NAME") or socket.gethostname()
 
 MAX_TEXT_LEN = 100
 MAX_EVENT_LEN = 150
+MAX_TIER_NAME_LEN = 50
+MAX_TIERS_PER_TICKET = 6
 DEFAULT_CATEGORY = "Khac"
 DEFAULT_PAGE_SIZE = 10
 MAX_PAGE_SIZE = 100
 DEFAULT_CAT_LIMIT = 20
 MAX_CAT_LIMIT = 50
 
+TIER_TEMPLATES = {
+    "Âm nhạc": ("GA – Khu đứng", "VIP – Ghế ngồi", "VVIP – Sát sân khấu"),
+    "Công nghệ": ("Standard", "Business – Kèm tiệc trưa", "All-Access – Kèm Workshop"),
+    "Thể thao": ("Phổ thông", "Khán đài A", "VIP"),
+    "Sân khấu": ("Ghế thường", "Ghế hạng A", "Ghế VIP"),
+    "Triển lãm": ("Vé thường", "Vé + Audio Guide", "Combo VIP"),
+    "Workshop": ("Cơ bản", "Nâng cao", "Trọn gói kèm dụng cụ"),
+    "Giải trí": ("Tiêu chuẩn", "Combo + Buffet", "VIP Fast-track"),
+}
+
+EXTRA_EVENTS = [
+    ("Đại nhạc hội EDM Countdown 2027 - Phố đi bộ Nguyễn Huệ TP.HCM", 990000, 600, "Âm nhạc"),
+    ("AWS Community Day Vietnam 2026 - TP.HCM", 200000, 300, "Công nghệ"),
+    ("Workshop Kubernetes & Docker Thực chiến - Hà Nội", 450000, 60, "Công nghệ"),
+    ("Giải Bóng chuyền Nữ Quốc tế VTV Cup - Hà Nội", 180000, 220, "Thể thao"),
+    ("Giải Quần vợt Vietnam Open - Sân Lan Anh TP.HCM", 350000, 140, "Thể thao"),
+    ("Nhạc kịch Những Người Khốn Khổ - Nhà hát Hoà Bình TP.HCM", 750000, 120, "Sân khấu"),
+    ("Triển lãm Ánh sáng Lumière Sài Gòn - TP.HCM", 250000, 300, "Triển lãm"),
+    ("Triển lãm Di sản Áo dài Việt Nam - Bảo tàng Phụ nữ Hà Nội", 120000, 200, "Triển lãm"),
+    ("Triển lãm Công nghệ AI & Robot Tương lai - Đà Nẵng", 150000, 260, "Triển lãm"),
+    ("Workshop Vẽ Tranh Sơn Dầu Cho Người Mới - Hà Nội", 390000, 18, "Workshop"),
+    ("Workshop Làm Nến Thơm & Hoa Khô - TP.HCM", 260000, 20, "Workshop"),
+    ("Vé VinWonders Nam Hội An - Trọn gói Ngày", 650000, 500, "Giải trí"),
+    ("Show Thực cảnh Ký Ức Hội An - Ghế ngồi", 600000, 240, "Giải trí"),
+]
+
 _pool = None
+_schema_ready = False
 _redis = redis.Redis.from_url(REDIS_URL, decode_responses=True,
                               socket_connect_timeout=1, socket_timeout=1)
+
+
+class _TxHttpError(Exception):
+    """Lỗi nghiệp vụ trong transaction: rollback tự động và trả mã HTTP chuẩn."""
+
+    def __init__(self, status_code, message):
+        super().__init__(message)
+        self.status_code = status_code
+        self.message = message
 
 
 def db():
@@ -66,6 +104,95 @@ def query(sql, params=None, fetch=True, commit=False):
         raise
     finally:
         p.putconn(conn)
+
+
+def run_tx(fn):
+    p = db()
+    conn = p.getconn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            result = fn(cur)
+        conn.commit()
+        return result
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        p.putconn(conn)
+
+
+def build_default_tiers(category, price, qty):
+    names = TIER_TEMPLATES.get(category, ("Phổ thông", "Hạng A", "VIP"))
+    base = round(float(price), 2)
+    qty = int(qty)
+    if qty < 3:
+        return [(names[0], base, qty, 0)]
+    mid = max(base, round(base * 1.6 / 10000) * 10000)
+    top = max(mid, round(base * 2.5 / 10000) * 10000)
+    q2 = max(1, (qty * 3) // 10)
+    q3 = max(1, qty // 10)
+    q1 = qty - q2 - q3
+    return [
+        (names[0], base, q1, 0),
+        (names[1], mid, q2, 1),
+        (names[2], top, q3, 2),
+    ]
+
+
+def ensure_schema():
+    def _migrate(cur):
+        cur.execute("SELECT pg_advisory_xact_lock(424242)")
+        cur.execute("SELECT to_regclass('public.tickets') AS t, to_regclass('public.ticket_tiers') AS tt")
+        row = cur.fetchall()[0]
+        if row["t"] is None:
+            return False
+        if row["tt"] is not None:
+            return True
+
+        cur.execute(
+            "CREATE TABLE ticket_tiers ("
+            "id SERIAL PRIMARY KEY, "
+            "ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE, "
+            "name VARCHAR(50) NOT NULL, "
+            "price NUMERIC(12,2) NOT NULL CHECK (price >= 0), "
+            "quantity INTEGER NOT NULL CHECK (quantity >= 0), "
+            "sort_order INTEGER NOT NULL DEFAULT 0)"
+        )
+        cur.execute("CREATE INDEX idx_ticket_tiers_ticket ON ticket_tiers(ticket_id)")
+
+        for ev, pr, qt, cat in EXTRA_EVENTS:
+            cur.execute(
+                "INSERT INTO tickets (event, price, quantity, category) "
+                "SELECT %s, %s, %s, %s WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE event = %s)",
+                (ev, pr, qt, cat, ev),
+            )
+
+        cur.execute(
+            "SELECT id, price, quantity, category FROM tickets WHERE category = ANY(%s)",
+            (list(TIER_TEMPLATES.keys()),),
+        )
+        seeded_tickets = cur.fetchall()
+        for t in seeded_tickets:
+            for t_name, t_price, t_qty, sort_idx in build_default_tiers(t["category"], t["price"], t["quantity"]):
+                cur.execute(
+                    "INSERT INTO ticket_tiers (ticket_id, name, price, quantity, sort_order) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (t["id"], t_name, t_price, t_qty, sort_idx),
+                )
+        return True
+
+    return run_tx(_migrate)
+
+
+def _maybe_ensure_schema():
+    global _schema_ready
+    if _schema_ready:
+        return
+    try:
+        if ensure_schema():
+            _schema_ready = True
+    except Exception as err:
+        app.logger.error("schema init deferred: %s", type(err).__name__)
 
 
 def cache_get(key):
@@ -118,6 +245,15 @@ def parse_bounded_int(raw, default, min_val, max_val=None):
     return val
 
 
+def serialize_tier(row):
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "price": float(row["price"]),
+        "quantity": int(row["quantity"]),
+    }
+
+
 def serialize(row):
     return {
         "id": row["id"],
@@ -127,6 +263,27 @@ def serialize(row):
         "category": row.get("category") or DEFAULT_CATEGORY,
         "created_at": row["created_at"].isoformat(),
     }
+
+
+def attach_tiers(items):
+    if not items:
+        return items
+    ids = [it["id"] for it in items]
+    try:
+        rows = query(
+            "SELECT * FROM ticket_tiers WHERE ticket_id = ANY(%s) "
+            "ORDER BY ticket_id ASC, sort_order ASC, id ASC",
+            (ids,),
+        )
+        grouped = {}
+        for r in rows:
+            grouped.setdefault(r["ticket_id"], []).append(serialize_tier(r))
+        for it in items:
+            it["tiers"] = grouped.get(it["id"], [])
+    except Exception:
+        for it in items:
+            it["tiers"] = []
+    return items
 
 
 def _b64url_encode(raw_bytes):
@@ -188,6 +345,7 @@ def whoami():
 
 @app.get("/api/tickets/categories")
 def list_categories():
+    _maybe_ensure_schema()
     q = clean_text(request.args.get("q"), MAX_TEXT_LEN)
     limit = parse_bounded_int(request.args.get("limit"), DEFAULT_CAT_LIMIT, 1, MAX_CAT_LIMIT)
     if q:
@@ -208,6 +366,7 @@ def list_categories():
 
 @app.get("/api/tickets")
 def list_tickets():
+    _maybe_ensure_schema()
     t0 = time.perf_counter()
     q = clean_text(request.args.get("q"), MAX_TEXT_LEN)
     category = clean_text(request.args.get("category"), MAX_TEXT_LEN)
@@ -223,7 +382,7 @@ def list_tickets():
         status = "HIT"
         if data is None:
             status = "MISS"
-            data = [serialize(r) for r in query("SELECT * FROM tickets ORDER BY id ASC")]
+            data = attach_tiers([serialize(r) for r in query("SELECT * FROM tickets ORDER BY id ASC")])
             cache_set("tickets:list", data, LIST_TTL)
         total = len(data)
         page = 1
@@ -256,13 +415,13 @@ def list_tickets():
                     f"SELECT * FROM tickets{where_sql} ORDER BY id ASC LIMIT %s OFFSET %s",
                     tuple(params) + (page_size, offset),
                 )
-                data = [serialize(r) for r in rows]
+                data = attach_tiers([serialize(r) for r in rows])
         else:
             rows = query(
                 f"SELECT * FROM tickets{where_sql} ORDER BY id ASC",
                 tuple(params) or None,
             )
-            data = [serialize(r) for r in rows]
+            data = attach_tiers([serialize(r) for r in rows])
             total = len(data)
             page = 1
             page_size = total
@@ -285,6 +444,7 @@ def list_tickets():
 @app.get("/api/tickets/stats")
 def stats():
     """Truy vấn 'nặng' MÔ PHỎNG: pg_sleep(0.5) giả lập phép tổng hợp tốn thời gian."""
+    _maybe_ensure_schema()
     t0 = time.perf_counter()
     data = cache_get("tickets:stats")
     status = "HIT"
@@ -304,10 +464,41 @@ def stats():
 
 @app.get("/api/tickets/<int:ticket_id>")
 def get_ticket(ticket_id):
+    _maybe_ensure_schema()
     rows = query("SELECT * FROM tickets WHERE id=%s", (ticket_id,))
     if not rows:
         return jsonify(error="not found"), 404
-    return jsonify(ticket=serialize(rows[0]), served_by=HOSTNAME)
+    item = attach_tiers([serialize(rows[0])])[0]
+    return jsonify(ticket=item, served_by=HOSTNAME)
+
+
+def _validate_tiers(raw):
+    if raw is None:
+        return None, None
+    if not isinstance(raw, list) or len(raw) > MAX_TIERS_PER_TICKET:
+        return None, f"Danh sách hạng vé không hợp lệ (tối đa {MAX_TIERS_PER_TICKET} hạng)"
+    cleaned = []
+    for item in raw:
+        if not isinstance(item, dict):
+            return None, "Dữ liệu hạng vé không hợp lệ"
+        name = "".join(ch for ch in str(item.get("name", "") or "") if unicodedata.category(ch) != "Cc").strip()
+        if not name or len(name) > MAX_TIER_NAME_LEN:
+            return None, "Tên hạng vé từ 1 đến 50 ký tự"
+        raw_p = item.get("price")
+        raw_q = item.get("quantity")
+        if isinstance(raw_p, bool) or isinstance(raw_q, bool):
+            return None, "Giá và số lượng hạng vé phải là số"
+        try:
+            price = float(raw_p)
+            quantity = int(raw_q)
+            if float(raw_q) != quantity:
+                return None, "Số lượng hạng vé phải là số nguyên"
+        except (TypeError, ValueError):
+            return None, "Giá và số lượng hạng vé phải là số"
+        if not math.isfinite(price) or price < 0 or price > 9999999999.99 or quantity < 0:
+            return None, "Giá hoặc số lượng hạng vé không hợp lệ"
+        cleaned.append({"name": name, "price": price, "quantity": quantity})
+    return cleaned, None
 
 
 def _validate_ticket_payload(body):
@@ -337,6 +528,7 @@ def _validate_ticket_payload(body):
 
 @app.post("/api/tickets")
 def create_ticket():
+    _maybe_ensure_schema()
     _, auth_err = require_roles("admin", "staff")
     if auth_err:
         return auth_err
@@ -344,18 +536,39 @@ def create_ticket():
     parsed, err_msg = _validate_ticket_payload(body)
     if err_msg:
         return jsonify(error=err_msg), 400
+    tiers, tier_err = _validate_tiers(body.get("tiers")) if "tiers" in body else (None, None)
+    if tier_err:
+        return jsonify(error=tier_err), 400
+
     event, price, quantity, category = parsed
-    row = query(
-        "INSERT INTO tickets (event, price, quantity, category) VALUES (%s,%s,%s,%s) RETURNING *",
-        (event, price, quantity, category),
-        commit=True,
-    )[0]
+    if tiers:
+        price = min(t["price"] for t in tiers)
+        quantity = sum(t["quantity"] for t in tiers)
+
+    def _do_create(cur):
+        cur.execute(
+            "INSERT INTO tickets (event, price, quantity, category) VALUES (%s,%s,%s,%s) RETURNING *",
+            (event, price, quantity, category),
+        )
+        ticket_row = cur.fetchall()[0]
+        if tiers:
+            for idx, t in enumerate(tiers):
+                cur.execute(
+                    "INSERT INTO ticket_tiers (ticket_id, name, price, quantity, sort_order) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (ticket_row["id"], t["name"], t["price"], t["quantity"], idx),
+                )
+        return ticket_row
+
+    row = run_tx(_do_create)
     cache_delete("tickets:list", "tickets:stats")  # vô hiệu hoá cache khi dữ liệu đổi
-    return jsonify(ticket=serialize(row), served_by=HOSTNAME), 201
+    item = attach_tiers([serialize(row)])[0]
+    return jsonify(ticket=item, served_by=HOSTNAME), 201
 
 
 @app.put("/api/tickets/<int:ticket_id>")
 def update_ticket(ticket_id):
+    _maybe_ensure_schema()
     _, auth_err = require_roles("admin", "staff")
     if auth_err:
         return auth_err
@@ -363,20 +576,62 @@ def update_ticket(ticket_id):
     parsed, err_msg = _validate_ticket_payload(body)
     if err_msg:
         return jsonify(error=err_msg), 400
+    has_tiers_key = "tiers" in body and body.get("tiers") is not None
+    tiers, tier_err = _validate_tiers(body.get("tiers")) if has_tiers_key else (None, None)
+    if tier_err:
+        return jsonify(error=tier_err), 400
+
     event, price, quantity, category = parsed
-    rows = query(
-        "UPDATE tickets SET event=%s, price=%s, quantity=%s, category=%s WHERE id=%s RETURNING *",
-        (event, price, quantity, category, ticket_id),
-        commit=True,
-    )
-    if not rows:
+
+    def _do_update(cur):
+        if has_tiers_key:
+            eff_price = min(t["price"] for t in tiers) if tiers else price
+            eff_qty = sum(t["quantity"] for t in tiers) if tiers else quantity
+            cur.execute(
+                "UPDATE tickets SET event=%s, price=%s, quantity=%s, category=%s WHERE id=%s RETURNING *",
+                (event, eff_price, eff_qty, category, ticket_id),
+            )
+            rows = cur.fetchall()
+            if not rows:
+                return None
+            cur.execute("DELETE FROM ticket_tiers WHERE ticket_id=%s", (ticket_id,))
+            for idx, t in enumerate(tiers):
+                cur.execute(
+                    "INSERT INTO ticket_tiers (ticket_id, name, price, quantity, sort_order) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (ticket_id, t["name"], t["price"], t["quantity"], idx),
+                )
+            return rows[0]
+
+        cur.execute("SELECT COUNT(*) AS cnt FROM ticket_tiers WHERE ticket_id=%s", (ticket_id,))
+        cnt = int(cur.fetchall()[0]["cnt"])
+        if cnt > 0:
+            cur.execute(
+                "UPDATE tickets SET event=%s, category=%s, "
+                "price=(SELECT MIN(price) FROM ticket_tiers WHERE ticket_id=%s), "
+                "quantity=(SELECT SUM(quantity) FROM ticket_tiers WHERE ticket_id=%s) "
+                "WHERE id=%s RETURNING *",
+                (event, category, ticket_id, ticket_id, ticket_id),
+            )
+        else:
+            cur.execute(
+                "UPDATE tickets SET event=%s, price=%s, quantity=%s, category=%s WHERE id=%s RETURNING *",
+                (event, price, quantity, category, ticket_id),
+            )
+        rows = cur.fetchall()
+        return rows[0] if rows else None
+
+    row = run_tx(_do_update)
+    if not row:
         return jsonify(error="not found"), 404
     cache_delete("tickets:list", "tickets:stats")
-    return jsonify(ticket=serialize(rows[0]), served_by=HOSTNAME)
+    item = attach_tiers([serialize(row)])[0]
+    return jsonify(ticket=item, served_by=HOSTNAME)
 
 
 @app.delete("/api/tickets/<int:ticket_id>")
 def delete_ticket(ticket_id):
+    _maybe_ensure_schema()
     _, auth_err = require_roles("admin", "staff")
     if auth_err:
         return auth_err
@@ -389,6 +644,7 @@ def delete_ticket(ticket_id):
 
 @app.post("/api/tickets/<int:ticket_id>/book")
 def book_ticket(ticket_id):
+    _maybe_ensure_schema()
     claims, auth_err = require_roles("customer", "staff", "admin")
     if auth_err:
         return auth_err
@@ -406,29 +662,69 @@ def book_ticket(ticket_id):
     if qty < 1 or qty > 20:
         return jsonify(error="Mỗi lượt đặt từ 1 đến 20 vé"), 400
 
-    existing = query("SELECT id FROM tickets WHERE id=%s", (ticket_id,))
-    if not existing:
-        return jsonify(error="not found"), 404
+    tier_id = None
+    raw_tier_id = body.get("tier_id")
+    if raw_tier_id is not None and str(raw_tier_id).strip() != "":
+        if isinstance(raw_tier_id, bool):
+            return jsonify(error="Hạng vé không hợp lệ"), 400
+        tier_str = str(raw_tier_id).strip()
+        if not tier_str.isdigit() or int(tier_str) < 1:
+            return jsonify(error="Hạng vé không hợp lệ"), 400
+        tier_id = int(tier_str)
 
-    updated = query(
-        "UPDATE tickets SET quantity = quantity - %s WHERE id=%s AND quantity >= %s RETURNING *",
-        (qty, ticket_id, qty),
-        commit=True,
-    )
-    if not updated:
-        return jsonify(error="Số lượng vé tồn kho không đủ"), 409
+    def _do_book(cur):
+        cur.execute("SELECT id FROM tickets WHERE id=%s FOR UPDATE", (ticket_id,))
+        if not cur.fetchall():
+            raise _TxHttpError(404, "not found")
 
-    row = updated[0]
+        cur.execute("SELECT COUNT(*) AS cnt FROM ticket_tiers WHERE ticket_id=%s", (ticket_id,))
+        tier_count = int(cur.fetchall()[0]["cnt"])
+        if tier_count > 0 and tier_id is None:
+            raise _TxHttpError(400, "Vui lòng chọn hạng vé")
+
+        tier_row = None
+        if tier_id is not None:
+            cur.execute(
+                "UPDATE ticket_tiers SET quantity = quantity - %s "
+                "WHERE id=%s AND ticket_id=%s AND quantity >= %s RETURNING *",
+                (qty, tier_id, ticket_id, qty),
+            )
+            updated_tier = cur.fetchall()
+            if not updated_tier:
+                cur.execute("SELECT id FROM ticket_tiers WHERE id=%s AND ticket_id=%s", (tier_id, ticket_id))
+                if not cur.fetchall():
+                    raise _TxHttpError(404, "Không tìm thấy hạng vé")
+                raise _TxHttpError(409, "Số lượng vé tồn kho không đủ")
+            tier_row = updated_tier[0]
+
+        cur.execute(
+            "UPDATE tickets SET quantity = quantity - %s WHERE id=%s AND quantity >= %s RETURNING *",
+            (qty, ticket_id, qty),
+        )
+        updated = cur.fetchall()
+        if not updated:
+            raise _TxHttpError(409, "Số lượng vé tồn kho không đủ")
+        return updated[0], tier_row
+
+    try:
+        row, tier_row = run_tx(_do_book)
+    except _TxHttpError as err:
+        return jsonify(error=err.message), err.status_code
+
     cache_delete("tickets:list", "tickets:stats")
+    unit_price = float(tier_row["price"]) if tier_row else float(row["price"])
     booking = {
         "code": f"BV-{ticket_id:03d}-{int(time.time() * 1000) % 100000:05d}",
         "ticket_id": row["id"],
         "event": row["event"],
         "category": row.get("category") or DEFAULT_CATEGORY,
+        "tier_id": tier_row["id"] if tier_row else None,
+        "tier_name": tier_row["name"] if tier_row else "",
         "quantity": qty,
-        "unit_price": float(row["price"]),
-        "total_price": round(float(row["price"]) * qty, 2),
+        "unit_price": unit_price,
+        "total_price": round(unit_price * qty, 2),
         "buyer": claims.get("name") or "",
         "booked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
-    return jsonify(ticket=serialize(row), booking=booking, served_by=HOSTNAME)
+    item = attach_tiers([serialize(row)])[0]
+    return jsonify(ticket=item, booking=booking, served_by=HOSTNAME)
