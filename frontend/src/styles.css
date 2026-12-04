@@ -473,7 +473,7 @@ body {
 
 .product-poster {
   position: relative;
-  height: 118px;
+  height: 156px;
   overflow: hidden;
   display: flex;
   align-items: flex-end;
@@ -487,6 +487,29 @@ body {
 
 .product-card:hover .product-poster .poster-svg {
   transform: scale(1.04);
+}
+
+.poster-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  pointer-events: none;
+  transition: transform 320ms ease;
+}
+
+.poster-photo-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(9, 9, 11, 0.34) 0%, rgba(9, 9, 11, 0.04) 45%, rgba(9, 9, 11, 0.56) 100%);
+  pointer-events: none;
+}
+
+.product-card:hover .product-poster .poster-photo {
+  transform: scale(1.06);
 }
 
 .poster-music { background: linear-gradient(135deg, #3b0764 0%, #be123c 100%); }
@@ -510,6 +533,7 @@ body {
   position: absolute;
   top: 10px;
   left: 10px;
+  z-index: 2;
   padding: 2px 9px;
   border-radius: 999px;
   background: rgba(9, 9, 11, 0.72);
@@ -2228,14 +2252,19 @@ code:focus-visible {
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px;
-  min-height: 210px;
+  min-height: 256px;
   box-shadow: 0 18px 36px -10px rgba(9, 9, 11, 0.28);
+}
+
+.hero-poster-photo {
+  z-index: 0;
 }
 
 .flip-hero-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(95deg, rgba(9, 9, 11, 0.88) 0%, rgba(9, 9, 11, 0.52) 60%, rgba(9, 9, 11, 0.2) 100%);
+  z-index: 1;
+  background: linear-gradient(95deg, rgba(9, 9, 11, 0.88) 0%, rgba(9, 9, 11, 0.56) 55%, rgba(9, 9, 11, 0.16) 100%);
   pointer-events: none;
 }
 

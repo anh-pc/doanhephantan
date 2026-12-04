@@ -136,34 +136,49 @@ function extractCity(eventName) {
   return 'Toàn quốc';
 }
 
-function getPosterTheme(category, id) {
+function getPosterTheme(category, id, eventName = '') {
   const cat = String(category || '').toLowerCase();
+  const ev = String(eventName || '').toLowerCase();
   if (cat.includes('nhạc') || cat.includes('nhac') || cat.includes('music') || cat.includes('concert')) {
-    return { cls: 'poster-music', icon: 'music' };
+    const isAcoustic =
+      ev.includes('acoustic') ||
+      ev.includes('giao hưởng') ||
+      ev.includes('ghibli') ||
+      ev.includes('mùa đông');
+    return {
+      cls: 'poster-music',
+      icon: 'music',
+      img: isAcoustic ? '/posters/music-acoustic.jpg' : '/posters/music-concert.jpg',
+    };
   }
   if (cat.includes('công nghệ') || cat.includes('hội') || cat.includes('hoi') || cat.includes('tech')) {
-    return { cls: 'poster-conf', icon: 'tech' };
+    return { cls: 'poster-conf', icon: 'tech', img: '/posters/tech-summit.jpg' };
   }
   if (cat.includes('thể thao') || cat.includes('the thao') || cat.includes('sport')) {
-    return { cls: 'poster-ocean', icon: 'sport' };
+    const isMarathon = ev.includes('marathon') || ev.includes('chạy');
+    return {
+      cls: 'poster-ocean',
+      icon: 'sport',
+      img: isMarathon ? '/posters/sport-marathon.jpg' : '/posters/sport-arena.jpg',
+    };
   }
   if (cat.includes('triển lãm') || cat.includes('nghệ thuật')) {
-    return { cls: 'poster-art', icon: 'art' };
+    return { cls: 'poster-art', icon: 'art', img: '/posters/art-exhibition.jpg' };
   }
   if (cat.includes('sân khấu')) {
-    return { cls: 'poster-royal', icon: 'stage' };
+    return { cls: 'poster-royal', icon: 'stage', img: '/posters/stage-theater.jpg' };
   }
   if (cat.includes('workshop')) {
-    return { cls: 'poster-fest', icon: 'workshop' };
+    return { cls: 'poster-fest', icon: 'workshop', img: '/posters/workshop-craft.jpg' };
   }
   if (cat.includes('giải trí') || cat.includes('du lịch')) {
-    return { cls: 'poster-sunset', icon: 'leisure' };
+    return { cls: 'poster-sunset', icon: 'leisure', img: '/posters/leisure-park.jpg' };
   }
   const variants = [
-    { cls: 'poster-fest', icon: 'workshop' },
-    { cls: 'poster-sunset', icon: 'leisure' },
-    { cls: 'poster-ocean', icon: 'sport' },
-    { cls: 'poster-royal', icon: 'stage' },
+    { cls: 'poster-fest', icon: 'workshop', img: '/posters/workshop-craft.jpg' },
+    { cls: 'poster-sunset', icon: 'leisure', img: '/posters/leisure-park.jpg' },
+    { cls: 'poster-ocean', icon: 'sport', img: '/posters/sport-arena.jpg' },
+    { cls: 'poster-royal', icon: 'stage', img: '/posters/stage-theater.jpg' },
   ];
   return variants[(Number(id) || 0) % variants.length];
 }
@@ -1947,11 +1962,19 @@ export default function App() {
                 const featuredList = items.slice(0, 3);
                 const activeHero = featuredList[heroIdx % Math.max(1, featuredList.length)];
                 if (!hasActiveFilter && activeHero) {
-                  const heroTheme = getPosterTheme(activeHero.category, activeHero.id);
+                  const heroTheme = getPosterTheme(activeHero.category, activeHero.id, activeHero.event);
                   const heroQty = Number(activeHero.quantity);
                   return (
                     <section className={`flip-hero ${heroTheme.cls}`} aria-label="Sự kiện nổi bật">
                       <PosterArtwork kind={heroTheme.icon} />
+                      <img
+                        key={heroTheme.img}
+                        className="poster-photo hero-poster-photo"
+                        src={heroTheme.img}
+                        alt=""
+                        aria-hidden="true"
+                        onError={e => { e.currentTarget.style.display = 'none'; }}
+                      />
                       <div className="flip-hero-scrim" aria-hidden="true" />
                       <div className="flip-hero-inner">
                         <div className="flip-hero-badges">
@@ -2109,7 +2132,7 @@ export default function App() {
             {items.length > 0 && ticketLayout === 'grid' && (
               <ul className="product-grid">
                 {items.map(t => {
-                  const theme = getPosterTheme(t.category, t.id);
+                  const theme = getPosterTheme(t.category, t.id, t.event);
                   const qty = Number(t.quantity);
                   const isConfirming = confirmDeleteTicketId === t.id;
                   const city = extractCity(t.event);
@@ -2117,6 +2140,15 @@ export default function App() {
                     <li key={t.id} className="product-card">
                       <div className={`product-poster ${theme.cls}`}>
                         <PosterArtwork kind={theme.icon} />
+                        <img
+                          className="poster-photo"
+                          src={theme.img}
+                          alt=""
+                          loading="lazy"
+                          aria-hidden="true"
+                          onError={e => { e.currentTarget.style.display = 'none'; }}
+                        />
+                        <div className="poster-photo-scrim" aria-hidden="true" />
                         {isStaffOrAdmin ? (
                           <span className="ticket-id-badge">#{t.id}</span>
                         ) : (
