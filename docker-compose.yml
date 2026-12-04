@@ -24,6 +24,7 @@ services:
     build: ./user-service
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/users_db
+      AUTH_SECRET: ${AUTH_SECRET:-ban-ve-gia-re-demo-secret}
     expose: ["3000"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -41,6 +42,7 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/tickets_db
       REDIS_URL: redis://redis:6379/0
+      AUTH_SECRET: ${AUTH_SECRET:-ban-ve-gia-re-demo-secret}
     expose: ["5000"]
     depends_on:
       postgres: { condition: service_healthy }

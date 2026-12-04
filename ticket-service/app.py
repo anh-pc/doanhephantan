@@ -3,6 +3,9 @@
 Dịch vụ KHÔNG giữ trạng thái (stateless): dữ liệu bền vững ở PostgreSQL,
 dữ liệu cache ở Redis dùng chung -> có thể chạy nhiều bản sao (replica) phía sau load balancer.
 """
+import base64
+import hashlib
+import hmac
 import json
 import math
 import os
@@ -20,6 +23,7 @@ app = Flask(__name__)
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://postgres:postgres@postgres:5432/tickets_db")
 REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
+AUTH_SECRET = os.environ.get("AUTH_SECRET", "ban-ve-gia-re-demo-secret").encode("utf-8")
 LIST_TTL = int(os.environ.get("LIST_TTL", "30"))    # giây
 STATS_TTL = int(os.environ.get("STATS_TTL", "60"))  # giây
 HOSTNAME = os.environ.get("INSTANCE_NAME") or socket.gethostname()
@@ -123,6 +127,45 @@ def serialize(row):
         "category": row.get("category") or DEFAULT_CATEGORY,
         "created_at": row["created_at"].isoformat(),
     }
+
+
+def _b64url_encode(raw_bytes):
+    return base64.urlsafe_b64encode(raw_bytes).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(text):
+    pad = "=" * ((4 - len(text) % 4) % 4)
+    return base64.urlsafe_b64decode(text + pad)
+
+
+def verify_bearer_token(auth_header):
+    """Xác thực token HMAC-SHA256 phi trạng thái do User Service cấp (mọi replica đều kiểm tra độc lập)."""
+    if not auth_header or not auth_header.lower().startswith("bearer "):
+        return None
+    token = auth_header[7:].strip()
+    dot = token.find(".")
+    if dot <= 0:
+        return None
+    body_b64, sig = token[:dot], token[dot + 1:]
+    try:
+        expected = _b64url_encode(hmac.new(AUTH_SECRET, body_b64.encode("ascii"), hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, expected):
+            return None
+        claims = json.loads(_b64url_decode(body_b64).decode("utf-8"))
+        if not isinstance(claims, dict) or float(claims.get("exp", 0)) < time.time():
+            return None
+        return claims
+    except Exception:
+        return None
+
+
+def require_roles(*allowed_roles):
+    claims = verify_bearer_token(request.headers.get("Authorization", ""))
+    if not claims:
+        return None, (jsonify(error="Chưa đăng nhập hoặc phiên đã hết hạn"), 401)
+    if allowed_roles and claims.get("role") not in allowed_roles:
+        return None, (jsonify(error="Không đủ quyền thực hiện thao tác này"), 403)
+    return claims, None
 
 
 @app.errorhandler(Exception)
@@ -294,6 +337,9 @@ def _validate_ticket_payload(body):
 
 @app.post("/api/tickets")
 def create_ticket():
+    _, auth_err = require_roles("admin", "staff")
+    if auth_err:
+        return auth_err
     body = request.get_json(silent=True) or {}
     parsed, err_msg = _validate_ticket_payload(body)
     if err_msg:
@@ -310,6 +356,9 @@ def create_ticket():
 
 @app.put("/api/tickets/<int:ticket_id>")
 def update_ticket(ticket_id):
+    _, auth_err = require_roles("admin", "staff")
+    if auth_err:
+        return auth_err
     body = request.get_json(silent=True) or {}
     parsed, err_msg = _validate_ticket_payload(body)
     if err_msg:
@@ -328,8 +377,58 @@ def update_ticket(ticket_id):
 
 @app.delete("/api/tickets/<int:ticket_id>")
 def delete_ticket(ticket_id):
+    _, auth_err = require_roles("admin", "staff")
+    if auth_err:
+        return auth_err
     rows = query("DELETE FROM tickets WHERE id=%s RETURNING *", (ticket_id,), commit=True)
     if not rows:
         return jsonify(error="not found"), 404
     cache_delete("tickets:list", "tickets:stats")
     return jsonify(deleted=serialize(rows[0]), served_by=HOSTNAME)
+
+
+@app.post("/api/tickets/<int:ticket_id>/book")
+def book_ticket(ticket_id):
+    claims, auth_err = require_roles("customer", "staff", "admin")
+    if auth_err:
+        return auth_err
+    body = request.get_json(silent=True) or {}
+    raw_qty = body.get("quantity", 1)
+    if isinstance(raw_qty, bool):
+        return jsonify(error="Số lượng đặt không hợp lệ (1–20 vé)"), 400
+    try:
+        qty_str = str(raw_qty).strip()
+        if not qty_str.isdigit():
+            raise ValueError
+        qty = int(qty_str)
+    except (TypeError, ValueError):
+        return jsonify(error="Số lượng đặt không hợp lệ (1–20 vé)"), 400
+    if qty < 1 or qty > 20:
+        return jsonify(error="Mỗi lượt đặt từ 1 đến 20 vé"), 400
+
+    existing = query("SELECT id FROM tickets WHERE id=%s", (ticket_id,))
+    if not existing:
+        return jsonify(error="not found"), 404
+
+    updated = query(
+        "UPDATE tickets SET quantity = quantity - %s WHERE id=%s AND quantity >= %s RETURNING *",
+        (qty, ticket_id, qty),
+        commit=True,
+    )
+    if not updated:
+        return jsonify(error="Số lượng vé tồn kho không đủ"), 409
+
+    row = updated[0]
+    cache_delete("tickets:list", "tickets:stats")
+    booking = {
+        "code": f"BV-{ticket_id:03d}-{int(time.time() * 1000) % 100000:05d}",
+        "ticket_id": row["id"],
+        "event": row["event"],
+        "category": row.get("category") or DEFAULT_CATEGORY,
+        "quantity": qty,
+        "unit_price": float(row["price"]),
+        "total_price": round(float(row["price"]) * qty, 2),
+        "buyer": claims.get("name") or "",
+        "booked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    return jsonify(ticket=serialize(row), booking=booking, served_by=HOSTNAME)

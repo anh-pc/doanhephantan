@@ -87,14 +87,29 @@ docker compose exec -T postgres psql -U postgres -d tickets_db -c \
 
 ---
 
+## Tài khoản mẫu (khởi tạo tự động lần đầu)
+| Vai trò | Cổng đăng nhập | Tài khoản | Mật khẩu | Quyền hạn |
+|---|---|---|---|---|
+| **Quản trị viên (Admin)** | Nội bộ (`Admin & Nhân viên`) | `admin` | `admin123` | Toàn quyền: Quản lý vé, Khách hàng, **Thêm/Sửa/Xoá Nhân viên**, Giám sát hệ thống |
+| **Nhân viên bán vé** | Nội bộ (`Admin & Nhân viên`) | `nhanvien` / `minhtuan` | `nhanvien123` | Nghiệp vụ: Quản lý vé (Thêm/Sửa/Xoá) & Quản lý khách hàng (không sửa nhân sự) |
+| **Khách hàng** | Khách hàng (hoặc tự Đăng ký mới) | `quan.nguyen@vietticket.vn` | `khach123` | Duyệt sự kiện, đặt vé điện tử (E-Ticket), xem vé đã đặt & cập nhật hồ sơ cá nhân |
+
+---
+
 ## API
 | Phương thức | Đường dẫn | Mô tả |
 |---|---|---|
-| GET / POST | `/api/users` | Danh sách / thêm người dùng |
-| GET / PUT / DELETE | `/api/users/{id}` | Chi tiết / cập nhật / xoá người dùng |
-| GET | `/api/tickets` | Danh sách vé (cache Redis 30 s khi không truyền tham số); hỗ trợ lọc/phân trang `?q=&category=&page=&page_size=` (đọc trực tiếp PostgreSQL) |
-| POST | `/api/tickets` | Tạo vé mới (nhận `category` tuỳ chọn, mặc định `'Khac'`; tự xoá cache) |
-| GET / PUT / DELETE | `/api/tickets/{id}` | Chi tiết / cập nhật / xoá vé (tự xoá cache Redis) |
+| POST | `/api/users/auth/login` | Đăng nhập 2 cổng (`portal: "customer"` bằng email hoặc `"staff"` bằng username); cấp Bearer token HMAC-SHA256 |
+| POST | `/api/users/auth/register` | Khách hàng tự đăng ký tài khoản mới và nhận token ngay |
+| GET / PUT | `/api/users/auth/me` | Xem / cập nhật hồ sơ và mật khẩu của chính tài khoản đang đăng nhập |
+| GET / POST | `/api/users/staff` | *(Chỉ Admin)* Danh sách / thêm tài khoản nhân viên hoặc quản trị viên |
+| PUT / DELETE | `/api/users/staff/{id}` | *(Chỉ Admin)* Cập nhật vai trò, mật khẩu / xoá nhân viên (chống tự xoá chính mình & giữ tối thiểu 1 Admin) |
+| GET / POST | `/api/users` | *(Admin & Nhân viên)* Danh sách / thêm hồ sơ khách hàng |
+| GET / PUT / DELETE | `/api/users/{id}` | *(Admin & Nhân viên)* Chi tiết / cập nhật / xoá khách hàng |
+| GET | `/api/tickets` | Danh sách vé công khai (cache Redis 30 s khi không truyền tham số); hỗ trợ lọc/phân trang `?q=&category=&page=&page_size=` |
+| POST | `/api/tickets` | *(Admin & Nhân viên)* Tạo vé mới (tự xoá cache Redis) |
+| GET / PUT / DELETE | `/api/tickets/{id}` | Xem chi tiết công khai; cập nhật / xoá vé yêu cầu quyền *Admin* hoặc *Nhân viên* (tự xoá cache Redis) |
+| POST | `/api/tickets/{id}/book` | *(Đã đăng nhập)* Đặt mua vé nguyên tử trên PostgreSQL, trả mã E-Ticket `BV-...` và tự xoá cache Redis |
 | GET | `/api/tickets/categories` | Tìm danh sách danh mục phân biệt `?q=&limit=` (mặc định 20, tối đa 50) |
 | GET | `/api/tickets/stats` | Thống kê nặng mô phỏng `pg_sleep(0.5)`, cache Redis 60 s |
 | GET | `/api/tickets/whoami` | Trả tên container xử lý (phục vụ đo cân bằng tải) |

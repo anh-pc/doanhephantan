@@ -8,6 +8,9 @@ Chạy khi hệ thống đang khởi động:
 Tuỳ chọn đổi URL gateway:
     BASE_URL=http://localhost:8080 python3 scripts/test_search.py
 """
+import base64
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -19,10 +22,18 @@ import urllib.parse
 import urllib.request
 
 BASE_URL = os.environ.get("BASE_URL", "http://localhost:8080").rstrip("/")
+AUTH_SECRET = os.environ.get("AUTH_SECRET", "ban-ve-gia-re-demo-secret").encode("utf-8")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
-def http_json(method, path, params=None, payload=None, timeout=10):
+def _mint_local_token(role="admin", sub=1, name="Test User"):
+    payload = json.dumps({"sub": sub, "role": role, "name": name, "exp": int(time.time()) + 3600}).encode("utf-8")
+    body_b64 = base64.urlsafe_b64encode(payload).rstrip(b"=").decode("ascii")
+    sig_b64 = base64.urlsafe_b64encode(hmac.new(AUTH_SECRET, body_b64.encode("ascii"), hashlib.sha256).digest()).rstrip(b"=").decode("ascii")
+    return f"{body_b64}.{sig_b64}"
+
+
+def http_json(method, path, params=None, payload=None, token=None, timeout=10):
     url = BASE_URL + path
     if params:
         url += "?" + urllib.parse.urlencode(params)
@@ -31,6 +42,8 @@ def http_json(method, path, params=None, payload=None, timeout=10):
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
         headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -43,6 +56,23 @@ def http_json(method, path, params=None, payload=None, timeout=10):
         except Exception:
             body = {"raw": raw}
         return exc.code, body, dict(exc.headers.items())
+
+
+def obtain_token(role="admin"):
+    """Đăng nhập qua User Service nếu đang chạy trên cụm; fallback sang HMAC cục bộ khi test độc lập."""
+    try:
+        if role == "admin":
+            creds = {"portal": "staff", "username": "admin", "password": os.environ.get("DEFAULT_ADMIN_PASSWORD", "admin123")}
+        elif role == "staff":
+            creds = {"portal": "staff", "username": "nhanvien", "password": os.environ.get("DEFAULT_STAFF_PASSWORD", "nhanvien123")}
+        else:
+            creds = {"portal": "customer", "email": "quan.nguyen@vietticket.vn", "password": os.environ.get("DEMO_CUSTOMER_PASSWORD", "khach123")}
+        status, body, _ = http_json("POST", "/api/users/auth/login", payload=creds, timeout=3)
+        if status == 200 and body.get("token"):
+            return body["token"]
+    except Exception:
+        pass
+    return _mint_local_token(role=role)
 
 
 def _rel_luminance(hex_color):
@@ -65,6 +95,8 @@ def contrast_ratio(hex1, hex2):
 class TestTicketSearch(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.admin_token = obtain_token("admin")
+        cls.customer_token = obtain_token("customer")
         cls.prefix = f"tsearch-{int(time.time() * 1000)}"
         cls.cat_conf = f"{cls.prefix}-HoiThao"
         cls.cat_music = f"{cls.prefix}-AmNhac"
@@ -87,6 +119,7 @@ class TestTicketSearch(unittest.TestCase):
                 "POST",
                 "/api/tickets",
                 payload={"event": event, "price": price, "quantity": qty, "category": category},
+                token=cls.admin_token,
             )
             assert status == 201, f"Seed ticket failed: {status} {body}"
             cls.created.append(body["ticket"])
@@ -230,6 +263,7 @@ class TestTicketSearch(unittest.TestCase):
             "POST",
             "/api/tickets",
             payload={"event": unique_event, "price": 99000, "quantity": 7, "category": fresh_cat},
+            token=self.admin_token,
         )
         self.assertEqual(s_post, 201)
         new_id = b_post["ticket"]["id"]
@@ -269,6 +303,7 @@ class TestTicketSearch(unittest.TestCase):
             "POST",
             "/api/tickets",
             payload={"event": "E" * 151, "price": 10000, "quantity": 1},
+            token=self.admin_token,
         )
         self.assertEqual(s_over, 400)
 
@@ -283,6 +318,7 @@ class TestTicketSearch(unittest.TestCase):
             "POST",
             "/api/tickets",
             payload={"event": f"{crud_tag} Init", "price": 120000, "quantity": 15, "category": "Hội thảo"},
+            token=self.admin_token,
         )
         self.assertEqual(s_create, 201)
         tid = b_create["ticket"]["id"]
@@ -293,6 +329,7 @@ class TestTicketSearch(unittest.TestCase):
             "PUT",
             f"/api/tickets/{tid}",
             payload={"event": f"{crud_tag} Updated", "price": 180000, "quantity": 9, "category": "Công nghệ"},
+            token=self.admin_token,
         )
         self.assertEqual(s_upd, 200)
         self.assertEqual(b_upd["ticket"]["event"], f"{crud_tag} Updated")
@@ -303,15 +340,64 @@ class TestTicketSearch(unittest.TestCase):
         self.assertEqual(s_list, 200)
         self.assertTrue(any(t["id"] == tid and t["event"] == f"{crud_tag} Updated" for t in b_list["items"]))
 
-        s_del, _, _ = http_json("DELETE", f"/api/tickets/{tid}")
+        s_del, _, _ = http_json("DELETE", f"/api/tickets/{tid}", token=self.admin_token)
         self.assertEqual(s_del, 200)
 
         s_get404, _, _ = http_json("GET", f"/api/tickets/{tid}")
         self.assertEqual(s_get404, 404)
-        s_del404, _, _ = http_json("DELETE", f"/api/tickets/{tid}")
+        s_del404, _, _ = http_json("DELETE", f"/api/tickets/{tid}", token=self.admin_token)
         self.assertEqual(s_del404, 404)
 
-    def test_users_crud_if_available(self):
+    def test_ticket_rbac_and_customer_booking(self):
+        # Không đăng nhập -> 401; Khách hàng cố thêm vé -> 403
+        s_unauth, _, _ = http_json(
+            "POST",
+            "/api/tickets",
+            payload={"event": "Unauth Event", "price": 100000, "quantity": 5},
+        )
+        self.assertEqual(s_unauth, 401)
+
+        s_forbid, _, _ = http_json(
+            "POST",
+            "/api/tickets",
+            payload={"event": "Customer Forbidden", "price": 100000, "quantity": 5},
+            token=self.customer_token,
+        )
+        self.assertEqual(s_forbid, 403)
+
+        # Tạo 1 sự kiện tồn kho = 4 rồi dùng tài khoản Khách hàng đặt mua 3 vé
+        book_tag = f"tbook-{int(time.time() * 1000)}"
+        s_seed, b_seed, _ = http_json(
+            "POST",
+            "/api/tickets",
+            payload={"event": f"{book_tag} Show", "price": 200000, "quantity": 4, "category": "Âm nhạc"},
+            token=self.admin_token,
+        )
+        self.assertEqual(s_seed, 201)
+        tid = b_seed["ticket"]["id"]
+
+        s_book, b_book, _ = http_json(
+            "POST",
+            f"/api/tickets/{tid}/book",
+            payload={"quantity": 3},
+            token=self.customer_token,
+        )
+        self.assertEqual(s_book, 200)
+        self.assertEqual(b_book["ticket"]["quantity"], 1)
+        self.assertTrue(b_book["booking"]["code"].startswith("BV-"))
+        self.assertEqual(b_book["booking"]["total_price"], 600000.0)
+
+        # Đặt quá số lượng còn lại (còn 1 nhưng đặt 2) -> 409 Conflict
+        s_overbook, _, _ = http_json(
+            "POST",
+            f"/api/tickets/{tid}/book",
+            payload={"quantity": 2},
+            token=self.customer_token,
+        )
+        self.assertEqual(s_overbook, 409)
+        http_json("DELETE", f"/api/tickets/{tid}", token=self.admin_token)
+
+    def test_users_and_staff_rbac_if_available(self):
         try:
             s_health, _, _ = http_json("GET", "/api/users/health", timeout=3)
         except Exception:
@@ -319,11 +405,21 @@ class TestTicketSearch(unittest.TestCase):
         if s_health != 200:
             self.skipTest("User service không khả dụng trên gateway hiện tại")
 
+        # Chưa đăng nhập -> 401
+        s_noauth, _, _ = http_json("GET", "/api/users")
+        self.assertEqual(s_noauth, 401)
+
+        # Đăng nhập Nhân viên -> được quản lý khách hàng nhưng bị chặn quản lý nhân sự (403)
+        staff_tok = obtain_token("staff")
+        s_staff_forbid, _, _ = http_json("GET", "/api/users/staff", token=staff_tok)
+        self.assertEqual(s_staff_forbid, 403)
+
         uid_tag = int(time.time() * 1000)
         s_create, b_create, _ = http_json(
             "POST",
             "/api/users",
             payload={"name": f"User {uid_tag}", "email": f"u{uid_tag}@example.com"},
+            token=staff_tok,
         )
         self.assertEqual(s_create, 201)
         uid = b_create["user"]["id"]
@@ -332,15 +428,51 @@ class TestTicketSearch(unittest.TestCase):
             "PUT",
             f"/api/users/{uid}",
             payload={"name": f"Updated {uid_tag}", "email": f"upd{uid_tag}@example.com"},
+            token=staff_tok,
         )
         self.assertEqual(s_upd, 200)
         self.assertEqual(b_upd["user"]["name"], f"Updated {uid_tag}")
 
-        s_del, _, _ = http_json("DELETE", f"/api/users/{uid}")
+        s_del, _, _ = http_json("DELETE", f"/api/users/{uid}", token=staff_tok)
         self.assertEqual(s_del, 200)
 
-        s_get, _, _ = http_json("GET", f"/api/users/{uid}")
+        s_get, _, _ = http_json("GET", f"/api/users/{uid}", token=staff_tok)
         self.assertEqual(s_get, 404)
+
+        # Đăng nhập Admin -> CRUD nhân viên + đăng nhập thử bằng nhân viên mới
+        st_user = f"nv{uid_tag}"
+        s_st_add, b_st_add, _ = http_json(
+            "POST",
+            "/api/users/staff",
+            payload={"username": st_user, "full_name": "Nhân Viên Kiểm Thử", "role": "staff", "password": "password123"},
+            token=self.admin_token,
+        )
+        self.assertEqual(s_st_add, 201)
+        st_id = b_st_add["staff"]["id"]
+
+        s_st_login, b_st_login, _ = http_json(
+            "POST",
+            "/api/users/auth/login",
+            payload={"portal": "staff", "username": st_user, "password": "password123"},
+        )
+        self.assertEqual(s_st_login, 200)
+        new_staff_tok = b_st_login["token"]
+
+        s_st_upd, b_st_upd, _ = http_json(
+            "PUT",
+            f"/api/users/staff/{st_id}",
+            payload={"username": st_user, "full_name": "Nhân Viên Đã Sửa", "role": "staff"},
+            token=self.admin_token,
+        )
+        self.assertEqual(s_st_upd, 200)
+        self.assertEqual(b_st_upd["staff"]["full_name"], "Nhân Viên Đã Sửa")
+
+        s_st_del, _, _ = http_json("DELETE", f"/api/users/staff/{st_id}", token=self.admin_token)
+        self.assertEqual(s_st_del, 200)
+
+        # Nhân viên bị xoá -> token lập tức mất hiệu lực (401)
+        s_revoked, _, _ = http_json("GET", "/api/users/auth/me", token=new_staff_tok)
+        self.assertEqual(s_revoked, 401)
 
 
 class TestFrontendUXStatic(unittest.TestCase):
@@ -349,6 +481,9 @@ class TestFrontendUXStatic(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app_jsx = (PROJECT_ROOT / "frontend" / "src" / "App.jsx").read_text(encoding="utf-8")
+        cls.all_jsx = "\n".join(
+            p.read_text(encoding="utf-8") for p in sorted((PROJECT_ROOT / "frontend" / "src").glob("*.jsx"))
+        )
         cls.styles_css = (PROJECT_ROOT / "frontend" / "src" / "styles.css").read_text(encoding="utf-8")
         cls.index_html = (PROJECT_ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
 
@@ -403,9 +538,9 @@ class TestFrontendUXStatic(unittest.TestCase):
         self.assertIn("Cơ sở dữ liệu", self.app_jsx)
         self.assertIn("maxLength={100}", self.app_jsx)
         self.assertIn("maxLength={150}", self.app_jsx)
-        self.assertNotIn("dangerouslySetInnerHTML", self.app_jsx)
-        self.assertNotIn("localStorage", self.app_jsx)
-        for src in (self.index_html, self.styles_css, self.app_jsx):
+        self.assertNotIn("dangerouslySetInnerHTML", self.all_jsx)
+        self.assertNotIn("localStorage", self.all_jsx)
+        for src in (self.index_html, self.styles_css, self.all_jsx):
             cleaned = re.sub(r"https://github\.com/anh-pc/doanhephantan(\.git)?", "", src)
             self.assertIsNone(re.search(r"https?://", cleaned))
 

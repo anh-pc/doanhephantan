@@ -253,13 +253,18 @@ print(f"    HIT  (Redis)      │ \033[1;32m{bar_h:<40}\033[0m {h_avg:6.1f} ms (
 print(f"    ⚡ Hiệu quả tăng tốc: \033[1;32mnhanh hơn {speedup:.1f}×\033[0m nhờ Redis Cache-Aside!")
 PY
 
-  step "3.2 Chứng minh Cache Invalidation tức thời khi thêm vé mới (AC15):"
+  step "3.2 Chứng minh Cache Invalidation tức thời khi Admin thêm vé mới (AC15):"
   docker compose exec -T redis redis-cli FLUSHALL >/dev/null
   H1=$(curl -fsSI "${BASE_URL}/api/tickets" | grep -i '^X-Cache:' | tr -d '\r')
   H2=$(curl -fsSI "${BASE_URL}/api/tickets" | grep -i '^X-Cache:' | tr -d '\r')
   DEMO_EV="Su Kien Bao Ve $(date +%H%M%S)"
+  ADMIN_TOK=$(curl -fsS -X POST "${BASE_URL}/api/users/auth/login" \
+    -H "Content-Type: application/json" \
+    -d '{"portal":"staff","username":"admin","password":"admin123"}' | \
+    python3 -c "import json,sys; print(json.load(sys.stdin)['token'])")
   curl -fsS -X POST "${BASE_URL}/api/tickets" \
     -H "Content-Type: application/json" \
+    -H "Authorization: Bearer ${ADMIN_TOK}" \
     -d "{\"event\":\"${DEMO_EV}\",\"price\":350000,\"quantity\":25,\"category\":\"Hoi thao\"}" >/dev/null
   H3=$(curl -fsSI "${BASE_URL}/api/tickets" | grep -i '^X-Cache:' | tr -d '\r')
   ENC_EV=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))" "$DEMO_EV")
@@ -416,15 +421,15 @@ PY
 }
 
 # ==============================================================================
-# PHẦN 7: CHẠY TOÀN BỘ BỘ KIỂM THỬ TỰ ĐỘNG (11/11) TRÊN CỤM 3 REPLICA
+# PHẦN 7: CHẠY TOÀN BỘ BỘ KIỂM THỬ TỰ ĐỘNG (17 TEST CASES) TRÊN CỤM 3 REPLICA
 # ==============================================================================
 part_7_automated_tests() {
-  section "7/7" "KIỂM THỬ TỰ ĐỘNG (11 TEST CASES) & NHẤT QUÁN ĐA REPLICA" \
+  section "7/7" "KIỂM THỬ TỰ ĐỘNG (17 TEST CASES) & PHÂN QUYỀN RBAC / NHẤT QUÁN" \
     "Chạy scripts/test_search.py trực tiếp trên cụm 3 replica + PostgreSQL 16 + Redis 7."
 
   step "Chạy python3 scripts/test_search.py..."
   if BASE_URL="${BASE_URL}" python3 scripts/test_search.py; then
-    ok "Toàn bộ 11/11 test tự động PASS trên cụm 3 replica thật"
+    ok "Toàn bộ 17/17 test tự động PASS trên cụm 3 replica thật"
   else
     fail "Có test tự động chưa đạt"
   fi

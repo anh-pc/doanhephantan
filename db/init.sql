@@ -4,10 +4,20 @@ CREATE DATABASE tickets_db;
 
 \connect users_db
 CREATE TABLE users (
-  id         SERIAL PRIMARY KEY,
-  name       VARCHAR(100) NOT NULL,
-  email      VARCHAR(150) NOT NULL UNIQUE,
-  created_at TIMESTAMPTZ  NOT NULL DEFAULT now()
+  id            SERIAL PRIMARY KEY,
+  name          VARCHAR(100) NOT NULL,
+  email         VARCHAR(150) NOT NULL UNIQUE,
+  password_hash TEXT,
+  created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+CREATE TABLE staff (
+  id            SERIAL PRIMARY KEY,
+  username      VARCHAR(50)  NOT NULL UNIQUE,
+  full_name     VARCHAR(100) NOT NULL,
+  role          VARCHAR(10)  NOT NULL CHECK (role IN ('admin', 'staff')),
+  password_hash TEXT         NOT NULL,
+  created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
 INSERT INTO users (name, email, created_at) VALUES

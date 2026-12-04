@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { AuthPortal, BookingModal, ProfileModal, getRoleMeta, loadSavedSession, saveSession } from './AuthPortal.jsx';
+import StaffManager from './StaffManager.jsx';
 
 const PAGE_SIZE = 12;
 const DEBOUNCE_MS = 300;
@@ -6,10 +8,19 @@ const LOADING_DELAY_MS = 150;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SERVER_UNREACHABLE_MSG = 'Không kết nối được máy chủ. Vui lòng thử lại sau.';
 
+let _authToken = loadSavedSession()?.token || '';
+function setApiToken(tok) {
+  _authToken = tok || '';
+}
+
 async function api(path, options) {
   const t0 = performance.now();
   try {
-    const res = await fetch(path, options);
+    const mergedHeaders = new Headers(options?.headers || {});
+    if (_authToken && !mergedHeaders.has('Authorization')) {
+      mergedHeaders.set('Authorization', `Bearer ${_authToken}`);
+    }
+    const res = await fetch(path, { ...options, headers: mergedHeaders });
     const body = await res.json().catch(() => ({}));
     return {
       ok: res.ok,
@@ -38,6 +49,12 @@ async function api(path, options) {
 function getFriendlyError(r, action) {
   if (!r || r.networkError || r.status === 0 || r.status >= 500) {
     return SERVER_UNREACHABLE_MSG;
+  }
+  if (r.status === 401) {
+    return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+  }
+  if (r.status === 403) {
+    return 'Tài khoản của bạn không có quyền thực hiện thao tác này.';
   }
   if (action === 'save-user') {
     if (r.status === 409) return 'Email này đã được sử dụng.';
@@ -916,6 +933,7 @@ function Users({ onTechInfo, onCountChange }) {
                   <th>Mã KH</th>
                   <th>Họ và tên</th>
                   <th>Email liên hệ</th>
+                  <th>Tài khoản</th>
                   <th>Ngày đăng ký</th>
                   <th className="col-right">Thao tác</th>
                 </tr>
@@ -933,6 +951,13 @@ function Users({ onTechInfo, onCountChange }) {
                         </div>
                       </td>
                       <td className="entity-secondary">{u.email}</td>
+                      <td>
+                        {u.has_account ? (
+                          <span className="role-pill is-customer">✓ Đã kích hoạt</span>
+                        ) : (
+                          <span className="crm-only-pill">Hồ sơ CRM</span>
+                        )}
+                      </td>
                       <td className="mono-num">{formatShortDate(u.created_at)}</td>
                       <td className="col-right">
                         {isConfirming ? (
@@ -1055,11 +1080,30 @@ function Users({ onTechInfo, onCountChange }) {
   );
 }
 
-/* ===== ỨNG DỤNG QUẢN TRỊ VÉ, KHÁCH HÀNG & HỆ PHÂN TÁN ===== */
+/* ===== BIỂU TƯỢNG NHÂN SỰ ===== */
+function IconShieldNav() {
+  return (
+    <svg className="icon-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+    </svg>
+  );
+}
+
+/* ===== ỨNG DỤNG ĐẶT VÉ KHÁCH HÀNG, QUẢN TRỊ VÉ/NHÂN SỰ & HỆ PHÂN TÁN ===== */
 export default function App() {
-  const [activeView, setActiveView] = useState('tickets'); // 'tickets' | 'users' | 'lab'
+  const [session, setSession] = useState(() => loadSavedSession());
+  const [showAuthScreen, setShowAuthScreen] = useState(() => !loadSavedSession());
+  const [authInitialPortal, setAuthInitialPortal] = useState('customer');
+  const [showProfileModal, setShowProfileModal] = useState(false);
+
+  const [bookingTarget, setBookingTarget] = useState(null);
+  const [pendingBookTicket, setPendingBookTicket] = useState(null);
+  const [myBookings, setMyBookings] = useState([]);
+
+  const [activeView, setActiveView] = useState('tickets'); // 'tickets' | 'my-bookings' | 'users' | 'staff' | 'lab'
   const [ticketLayout, setTicketLayout] = useState('grid'); // 'grid' | 'table'
   const [userCount, setUserCount] = useState(null);
+  const [staffCount, setStaffCount] = useState(null);
   const [techState, setTechState] = useState({ tickets: null, users: null });
 
   const [items, setItems] = useState([]);
@@ -1094,6 +1138,86 @@ export default function App() {
   const [createStatus, setCreateStatus] = useState({ type: '', text: '' });
   const [storeBannerNotice, setStoreBannerNotice] = useState('');
   const [creating, setCreating] = useState(false);
+
+  const role = session?.account?.role || 'guest';
+  const isAdmin = role === 'admin';
+  const isStaffOrAdmin = role === 'admin' || role === 'staff';
+  const isCustomer = role === 'customer';
+  const roleMeta = session?.account ? getRoleMeta(session.account.role) : null;
+
+  // Đồng bộ Bearer token cho mọi request qua api()
+  useEffect(() => {
+    setApiToken(session?.token || '');
+    saveSession(session);
+  }, [session]);
+
+  // Xác thực lại phiên lưu sẵn khi tải trang
+  useEffect(() => {
+    if (!session?.token) return undefined;
+    let active = true;
+    (async () => {
+      const r = await api('/api/users/auth/me');
+      if (!active) return;
+      if (r.ok && r.body?.account) {
+        setSession(prev => (prev ? { ...prev, account: r.body.account } : null));
+      } else if (r.status === 401) {
+        setApiToken('');
+        saveSession(null);
+        setSession(null);
+        setShowAuthScreen(true);
+      }
+    })();
+    return () => { active = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleAuthSuccess = (nextSession) => {
+    setApiToken(nextSession.token);
+    saveSession(nextSession);
+    setSession(nextSession);
+    setShowAuthScreen(false);
+    setStoreBannerNotice(`Xin chào ${nextSession.account.name}! Bạn đã đăng nhập thành công.`);
+
+    if (nextSession.account.role === 'customer') {
+      setTicketLayout('grid');
+      setActiveView('tickets');
+      if (pendingBookTicket) {
+        setBookingTarget(pendingBookTicket);
+        setPendingBookTicket(null);
+      }
+    } else {
+      setPendingBookTicket(null);
+      setActiveView('tickets');
+    }
+    setReloadNonce(n => n + 1);
+  };
+
+  const handleLogout = () => {
+    const prevRole = session?.account?.role;
+    setApiToken('');
+    saveSession(null);
+    setSession(null);
+    setUserCount(null);
+    setStaffCount(null);
+    setMyBookings([]);
+    setConfirmDeleteTicketId(null);
+    setActiveView('tickets');
+    setAuthInitialPortal(prevRole === 'admin' || prevRole === 'staff' ? 'staff' : 'customer');
+    setShowAuthScreen(true);
+  };
+
+  const openLoginPortal = (portalType) => {
+    setAuthInitialPortal(portalType);
+    setShowAuthScreen(true);
+  };
+
+  const handleCustomerClickBook = (ticket) => {
+    if (!session) {
+      setPendingBookTicket(ticket);
+      openLoginPortal('customer');
+      return;
+    }
+    setBookingTarget(ticket);
+  };
 
   const searchInputRef = useRef(null);
   const searchTimerRef = useRef(null);
@@ -1484,9 +1608,36 @@ export default function App() {
   const pageQuantitySum = items.reduce((s, t) => s + Number(t.quantity || 0), 0);
   const lowStockCount = items.filter(t => Number(t.quantity) <= 10).length;
 
+  // Khi đang ở màn hình Cổng Đăng nhập / Đăng ký 2 phân luồng
+  if (showAuthScreen && !session) {
+    return (
+      <>
+        <AuthPortal
+          api={api}
+          initialPortal={authInitialPortal}
+          onAuthSuccess={handleAuthSuccess}
+          onBrowseGuest={() => {
+            setPendingBookTicket(null);
+            setShowAuthScreen(false);
+          }}
+        />
+        <footer className="admin-footer">
+          <div className="container footer-grid">
+            <p className="support-note">
+              Bán vé giá rẻ · Đồ án Hệ phân tán · Cần hỗ trợ? Liên hệ quản trị viên hệ thống.
+            </p>
+            <a className="footer-link" href="https://github.com/anh-pc/doanhephantan.git" target="_blank" rel="noreferrer">
+              GitHub: anh-pc/doanhephantan
+            </a>
+          </div>
+        </footer>
+      </>
+    );
+  }
+
   return (
     <>
-      {/* ===== THANH ĐIỀU HƯỚNG QUẢN TRỊ GỌN GÀNG (GHIM CỐ ĐỊNH KHI CUỘN) ===== */}
+      {/* ===== THANH ĐIỀU HƯỚNG PHÂN QUYỀN GỌN GÀNG (GHIM CỐ ĐỊNH KHI CUỘN) ===== */}
       <header className="admin-header">
         <div className="container admin-header-inner">
           <button
@@ -1501,7 +1652,7 @@ export default function App() {
             <h1 className="brand-title">Bán vé giá rẻ</h1>
           </button>
 
-          <nav className="admin-tabs" role="tablist" aria-label="Chuyển phân hệ quản trị">
+          <nav className="admin-tabs" role="tablist" aria-label="Chuyển phân hệ làm việc">
             <button
               type="button"
               role="tab"
@@ -1510,21 +1661,50 @@ export default function App() {
               onClick={() => setActiveView('tickets')}
             >
               <IconTicketNav />
-              <span>Quản lý vé</span>
+              <span>{isStaffOrAdmin ? 'Quản lý vé' : 'Sự kiện'}</span>
               <span className="tab-pill">{total}</span>
             </button>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeView === 'users'}
-              className={`admin-tab${activeView === 'users' ? ' is-active' : ''}`}
-              onClick={() => setActiveView('users')}
-            >
-              <IconUsersNav />
-              <span>Khách hàng</span>
-              {userCount !== null && <span className="tab-pill">{userCount}</span>}
-            </button>
+            {isCustomer && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeView === 'my-bookings'}
+                className={`admin-tab${activeView === 'my-bookings' ? ' is-active' : ''}`}
+                onClick={() => setActiveView('my-bookings')}
+              >
+                <span>Vé đã đặt</span>
+                <span className="tab-pill">{myBookings.length}</span>
+              </button>
+            )}
+
+            {isStaffOrAdmin && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeView === 'users'}
+                className={`admin-tab${activeView === 'users' ? ' is-active' : ''}`}
+                onClick={() => setActiveView('users')}
+              >
+                <IconUsersNav />
+                <span>Khách hàng</span>
+                {userCount !== null && <span className="tab-pill">{userCount}</span>}
+              </button>
+            )}
+
+            {isAdmin && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeView === 'staff'}
+                className={`admin-tab${activeView === 'staff' ? ' is-active' : ''}`}
+                onClick={() => setActiveView('staff')}
+              >
+                <IconShieldNav />
+                <span>Nhân viên</span>
+                {staffCount !== null && <span className="tab-pill">{staffCount}</span>}
+              </button>
+            )}
 
             <button
               type="button"
@@ -1538,14 +1718,46 @@ export default function App() {
             </button>
           </nav>
 
-          <div className="header-status" aria-live="polite">
-            {gatewayStatus === 'online' && <span className="gw-pill is-online">● :8080</span>}
+          <div className="header-right-bar" aria-live="polite">
             {gatewayStatus === 'offline' && <span className="gw-pill is-offline">▲ Mất kết nối</span>}
-            {gatewayStatus === 'checking' && <span className="gw-pill">◌ Đang nối</span>}
+            {session ? (
+              <div className="account-cluster">
+                <span className={roleMeta.badgeCls}>{roleMeta.shortLabel}</span>
+                <button
+                  type="button"
+                  className="account-chip-btn"
+                  onClick={() => setShowProfileModal(true)}
+                  title="Xem & cập nhật hồ sơ cá nhân"
+                >
+                  <span className="account-mini-av" aria-hidden="true">{getInitial(session.account.name)}</span>
+                  <span className="account-name-txt">{session.account.name}</span>
+                </button>
+                <button type="button" className="btn-logout-hdr" onClick={handleLogout}>
+                  Đăng xuất
+                </button>
+              </div>
+            ) : (
+              <div className="guest-cluster">
+                <button
+                  type="button"
+                  className="btn-hdr-cust"
+                  onClick={() => openLoginPortal('customer')}
+                >
+                  🎫 Đăng nhập
+                </button>
+                <button
+                  type="button"
+                  className="btn-logout-hdr"
+                  onClick={() => openLoginPortal('staff')}
+                >
+                  🛡 Nội bộ
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Thanh tìm kiếm & lọc vé 1 hàng gọn gàng (chỉ hiện ở phân hệ Quản lý vé) */}
+        {/* Thanh tìm kiếm & lọc vé 1 hàng gọn gàng (chỉ hiện ở phân hệ Vé / Sự kiện) */}
         <div className="sticky-ticket-bar" hidden={activeView !== 'tickets'}>
           <div className="container ticket-bar-inner" role="search" aria-label="Tìm kiếm và lọc vé">
             <div className="ticket-bar-filters">
@@ -1670,56 +1882,75 @@ export default function App() {
               )}
             </div>
 
-            <div className="ticket-bar-actions">
-              <div className="view-toggle" role="group" aria-label="Chế độ xem vé">
-                <button
-                  type="button"
-                  className={`toggle-btn${ticketLayout === 'grid' ? ' is-selected' : ''}`}
-                  onClick={() => setTicketLayout('grid')}
-                >
-                  Thẻ
-                </button>
-                <button
-                  type="button"
-                  className={`toggle-btn${ticketLayout === 'table' ? ' is-selected' : ''}`}
-                  onClick={() => setTicketLayout('table')}
-                >
-                  Bảng
+            {isStaffOrAdmin ? (
+              <div className="ticket-bar-actions">
+                <div className="view-toggle" role="group" aria-label="Chế độ xem vé">
+                  <button
+                    type="button"
+                    className={`toggle-btn${ticketLayout === 'grid' ? ' is-selected' : ''}`}
+                    onClick={() => setTicketLayout('grid')}
+                  >
+                    Thẻ
+                  </button>
+                  <button
+                    type="button"
+                    className={`toggle-btn${ticketLayout === 'table' ? ' is-selected' : ''}`}
+                    onClick={() => setTicketLayout('table')}
+                  >
+                    Bảng
+                  </button>
+                </div>
+
+                <button type="button" className="btn-primary btn-compact-main" onClick={openAddTicketModal}>
+                  <IconPlus />
+                  <span>Thêm vé</span>
                 </button>
               </div>
-
-              <button type="button" className="btn-primary btn-compact-main" onClick={openAddTicketModal}>
-                <IconPlus />
-                <span>Thêm vé</span>
-              </button>
-            </div>
+            ) : (
+              <div className="ticket-bar-actions">
+                <span className="storefront-guarantee">✓ Vé điện tử chính hãng · Xuất mã tức thì</span>
+              </div>
+            )}
           </div>
         </div>
       </header>
 
       <main className="container main-body">
-        {/* ===== MÀN HÌNH 1: QUẢN LÝ VÉ SỰ KIỆN ===== */}
+        {/* ===== MÀN HÌNH 1: SÀN SỰ KIỆN KHÁCH HÀNG HOẶC QUẢN LÝ KHO VÉ ===== */}
         <div hidden={activeView !== 'tickets'}>
-          {/* Thanh tóm tắt tồn kho + danh mục nhanh gọn gàng */}
           <div className="inventory-strip">
-            <div className="kpi-row">
-              <div className="kpi-card">
-                <span className="kpi-label">Sự kiện</span>
-                <strong className="kpi-value">{total}</strong>
+            {isStaffOrAdmin ? (
+              <div className="kpi-row">
+                <div className="kpi-card">
+                  <span className="kpi-label">Sự kiện</span>
+                  <strong className="kpi-value">{total}</strong>
+                </div>
+                <div className="kpi-card">
+                  <span className="kpi-label">Tồn kho trang</span>
+                  <strong className="kpi-value">{pageQuantitySum.toLocaleString('vi-VN')}</strong>
+                </div>
+                <div className="kpi-card">
+                  <span className="kpi-label">Danh mục</span>
+                  <strong className="kpi-value">{quickCategories.length}</strong>
+                </div>
+                <div className="kpi-card">
+                  <span className="kpi-label">Sắp hết (≤10)</span>
+                  <strong className={`kpi-value${lowStockCount > 0 ? ' is-warn' : ''}`}>{lowStockCount}</strong>
+                </div>
               </div>
-              <div className="kpi-card">
-                <span className="kpi-label">Tồn kho trang</span>
-                <strong className="kpi-value">{pageQuantitySum.toLocaleString('vi-VN')}</strong>
+            ) : (
+              <div className="customer-hero-banner">
+                <div>
+                  <span className="hero-kicker">SÀN VÉ SỰ KIỆN TRỰC TUYẾN</span>
+                  <h2 className="hero-banner-title">Săn vé Concert, Hội thảo Công nghệ &amp; Thể thao giá tốt nhất</h2>
+                </div>
+                {!session && (
+                  <button type="button" className="btn-hero-cta" onClick={() => openLoginPortal('customer')}>
+                    Đăng nhập / Đăng ký để đặt vé →
+                  </button>
+                )}
               </div>
-              <div className="kpi-card">
-                <span className="kpi-label">Danh mục</span>
-                <strong className="kpi-value">{quickCategories.length}</strong>
-              </div>
-              <div className="kpi-card">
-                <span className="kpi-label">Sắp hết (≤10)</span>
-                <strong className={`kpi-value${lowStockCount > 0 ? ' is-warn' : ''}`}>{lowStockCount}</strong>
-              </div>
-            </div>
+            )}
 
             {quickCategories.length > 0 && (
               <div className="quick-cat-strip" role="group" aria-label="Lọc nhanh danh mục">
@@ -1818,41 +2049,52 @@ export default function App() {
                         </div>
 
                         <div className="card-admin-bar">
-                          {isConfirming ? (
-                            <div className="confirm-inline full-w">
-                              <button
-                                type="button"
-                                className="btn-danger btn-compact flex-1"
-                                disabled={deletingTicketId === t.id}
-                                onClick={() => handleDeleteTicket(t)}
-                              >
-                                {deletingTicketId === t.id ? '...' : 'Xoá ngay'}
-                              </button>
-                              <button
-                                type="button"
-                                className="btn-secondary btn-compact"
-                                onClick={() => setConfirmDeleteTicketId(null)}
-                              >
-                                Huỷ
-                              </button>
-                            </div>
+                          {isStaffOrAdmin ? (
+                            isConfirming ? (
+                              <div className="confirm-inline full-w">
+                                <button
+                                  type="button"
+                                  className="btn-danger btn-compact flex-1"
+                                  disabled={deletingTicketId === t.id}
+                                  onClick={() => handleDeleteTicket(t)}
+                                >
+                                  {deletingTicketId === t.id ? '...' : 'Xoá ngay'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-secondary btn-compact"
+                                  onClick={() => setConfirmDeleteTicketId(null)}
+                                >
+                                  Huỷ
+                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn-secondary btn-compact flex-1"
+                                  onClick={() => openEditTicketModal(t)}
+                                >
+                                  Sửa vé
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-danger-outline btn-compact"
+                                  onClick={() => setConfirmDeleteTicketId(t.id)}
+                                >
+                                  Xoá
+                                </button>
+                              </>
+                            )
                           ) : (
-                            <>
-                              <button
-                                type="button"
-                                className="btn-secondary btn-compact flex-1"
-                                onClick={() => openEditTicketModal(t)}
-                              >
-                                Sửa vé
-                              </button>
-                              <button
-                                type="button"
-                                className="btn-danger-outline btn-compact"
-                                onClick={() => setConfirmDeleteTicketId(t.id)}
-                              >
-                                Xoá
-                              </button>
-                            </>
+                            <button
+                              type="button"
+                              className="btn-primary btn-compact full-w"
+                              disabled={qty <= 0}
+                              onClick={() => handleCustomerClickBook(t)}
+                            >
+                              {qty > 0 ? '🎫 Đặt vé ngay' : 'Đã hết vé'}
+                            </button>
                           )}
                         </div>
                       </div>
@@ -1961,10 +2203,67 @@ export default function App() {
           )}
         </div>
 
-        {/* ===== MÀN HÌNH 2: QUẢN LÝ KHÁCH HÀNG ===== */}
-        <div hidden={activeView !== 'users'}>
-          <Users onTechInfo={handleTechInfo} onCountChange={setUserCount} />
-        </div>
+        {/* ===== MÀN HÌNH KHÁCH HÀNG: VÉ ĐỆN TỬ ĐÃ ĐẶT ===== */}
+        {isCustomer && (
+          <div hidden={activeView !== 'my-bookings'}>
+            <section className="view-panel" aria-labelledby="my-bookings-heading">
+              <div className="admin-toolbar">
+                <div>
+                  <h2 id="my-bookings-heading" className="lb-heading">Vé điện tử đã đặt của tôi</h2>
+                  <p className="privacy-note">Danh sách mã vé điện tử bạn đã đặt thành công trong phiên làm việc hiện tại.</p>
+                </div>
+                <button type="button" className="btn-secondary btn-compact" onClick={() => setActiveView('tickets')}>
+                  ← Đặt thêm sự kiện khác
+                </button>
+              </div>
+
+              {myBookings.length === 0 ? (
+                <div className="state-box">
+                  <p className="state-title">Bạn chưa đặt vé sự kiện nào</p>
+                  <p className="state-text">Chọn sự kiện yêu thích ở tab Sự kiện và nhấn Đặt vé ngay để nhận mã vé điện tử.</p>
+                  <button type="button" className="btn-primary" onClick={() => setActiveView('tickets')}>
+                    Khám phá sự kiện ngay
+                  </button>
+                </div>
+              ) : (
+                <div className="my-tickets-grid">
+                  {myBookings.map((b, idx) => (
+                    <article key={`${b.code}-${idx}`} className="eticket-card">
+                      <div className="eticket-card-top">
+                        <span className="active-tag">{b.category}</span>
+                        <strong className="mono-num eticket-badge-code">#{b.code}</strong>
+                      </div>
+                      <h3 className="eticket-card-title">{b.event}</h3>
+                      <div className="eticket-card-bottom">
+                        <span>Số lượng: <b>{b.quantity} vé</b></span>
+                        <strong className="product-price">{Number(b.total_price).toLocaleString('vi-VN')} đ</strong>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* ===== MÀN HÌNH 2: QUẢN LÝ KHÁCH HÀNG (ADMIN & NHÂN VIÊN) ===== */}
+        {isStaffOrAdmin && (
+          <div hidden={activeView !== 'users'}>
+            <Users onTechInfo={handleTechInfo} onCountChange={setUserCount} />
+          </div>
+        )}
+
+        {/* ===== MÀN HÌNH 2B: QUẢN LÝ NHÂN VIÊN (CHỈ DÀNH CHO ADMIN) ===== */}
+        {isAdmin && (
+          <div hidden={activeView !== 'staff'}>
+            <StaffManager
+              api={api}
+              currentAccount={session?.account}
+              onCountChange={setStaffCount}
+              onCurrentAccountUpdated={updatedAcc => setSession(prev => (prev ? { ...prev, account: updatedAcc } : null))}
+            />
+          </div>
+        )}
 
         {/* ===== MÀN HÌNH 3: GIÁM SÁT HỆ THỐNG PHÂN TÁN ===== */}
         <div hidden={activeView !== 'lab'}>
@@ -2121,6 +2420,33 @@ export default function App() {
           </form>
         </div>
       </div>
+
+      {/* ===== MODAL CẬP NHẬT HỒ SƠ CÁ NHÂN ===== */}
+      <ProfileModal
+        open={showProfileModal}
+        account={session?.account}
+        api={api}
+        onClose={() => setShowProfileModal(false)}
+        onUpdated={nextSession => {
+          setApiToken(nextSession.token);
+          saveSession(nextSession);
+          setSession(nextSession);
+          setStoreBannerNotice('Đã cập nhật hồ sơ cá nhân của bạn.');
+        }}
+      />
+
+      {/* ===== MODAL ĐẶT VÉ DÀNH CHO KHÁCH HÀNG ===== */}
+      <BookingModal
+        open={Boolean(bookingTarget)}
+        ticket={bookingTarget}
+        api={api}
+        onClose={() => setBookingTarget(null)}
+        onBooked={booking => {
+          setMyBookings(prev => [booking, ...prev]);
+          setStoreBannerNotice(`Đặt vé thành công! Mã vé điện tử của bạn: #${booking.code}`);
+          setReloadNonce(n => n + 1);
+        }}
+      />
 
       {/* ===== CHÂN TRANG ===== */}
       <footer className="admin-footer">
