@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { IconAlertTriangle, IconBriefcase, IconCheckCircle, IconCrown, IconEdit, IconPlus, IconTrash } from './Icons.jsx';
 
 const USERNAME_RE = /^[a-z0-9._-]{3,50}$/;
 const SERVER_UNREACHABLE_MSG = 'Không kết nối được máy chủ. Vui lòng thử lại sau.';
@@ -270,20 +271,27 @@ export default function StaffManager({ api, currentAccount, onCountChange, onCur
         </div>
 
         <button type="button" className="btn-primary btn-compact-main" onClick={openAddModal}>
-          <span>+ Thêm nhân viên</span>
+          <IconPlus className="icon-16" />
+          <span>Thêm nhân viên</span>
         </button>
       </div>
 
       {bannerMsg && (
         <div className="toast-strip" role="status" aria-live="polite">
-          <span>✓ {bannerMsg}</span>
+          <span className="inline-flex-icon">
+            <IconCheckCircle className="icon-16" />
+            <span>{bannerMsg}</span>
+          </span>
           <button type="button" className="toast-close" onClick={() => setBannerMsg('')} aria-label="Đóng">×</button>
         </div>
       )}
 
       {loadError && (
         <div className="state-box state-error" role="alert">
-          <p className="state-text">⚠ {loadError}</p>
+          <p className="state-text inline-flex-icon">
+            <IconAlertTriangle className="icon-18" />
+            <span>{loadError}</span>
+          </p>
           <button type="button" className="btn-secondary" onClick={() => setReloadNonce(n => n + 1)}>
             Thử lại
           </button>
@@ -340,9 +348,15 @@ export default function StaffManager({ api, currentAccount, onCountChange, onCur
                       <td><code className="username-code">@{s.username}</code></td>
                       <td>
                         {s.role === 'admin' ? (
-                          <span className="role-pill is-admin">👑 Quản trị viên</span>
+                          <span className="role-pill is-admin">
+                            <IconCrown className="icon-14" />
+                            <span>Quản trị viên</span>
+                          </span>
                         ) : (
-                          <span className="role-pill is-staff">💼 Nhân viên</span>
+                          <span className="role-pill is-staff">
+                            <IconBriefcase className="icon-14" />
+                            <span>Nhân viên</span>
+                          </span>
                         )}
                       </td>
                       <td className="mono-num">{formatShortDate(s.created_at)}</td>
@@ -372,7 +386,8 @@ export default function StaffManager({ api, currentAccount, onCountChange, onCur
                               className="btn-secondary btn-compact"
                               onClick={() => openEditModal(s)}
                             >
-                              Sửa
+                              <IconEdit className="icon-14" />
+                              <span>Sửa</span>
                             </button>
                             <button
                               type="button"
@@ -381,7 +396,8 @@ export default function StaffManager({ api, currentAccount, onCountChange, onCur
                               title={isSelf ? 'Không thể tự xoá tài khoản đang đăng nhập' : 'Xoá nhân viên'}
                               onClick={() => setConfirmDeleteId(s.id)}
                             >
-                              Xoá
+                              <IconTrash className="icon-14" />
+                              <span>Xoá</span>
                             </button>
                           </div>
                         )}
@@ -440,8 +456,8 @@ export default function StaffManager({ api, currentAccount, onCountChange, onCur
                     disabled={Boolean(editingStaff && Number(editingStaff.id) === Number(currentAccount?.id))}
                     onChange={e => setForm({ ...form, role: e.target.value })}
                   >
-                    <option value="staff">💼 Nhân viên nghiệp vụ (Vé &amp; Khách hàng)</option>
-                    <option value="admin">👑 Quản trị viên (Toàn quyền hệ thống)</option>
+                    <option value="staff">Nhân viên nghiệp vụ (Vé &amp; Khách hàng)</option>
+                    <option value="admin">Quản trị viên (Toàn quyền hệ thống)</option>
                   </select>
                 </div>
               </div>
@@ -479,7 +495,10 @@ export default function StaffManager({ api, currentAccount, onCountChange, onCur
             </div>
 
             {feedback && (
-              <p className="feedback feedback-error" role="alert">⚠ {feedback}</p>
+              <p className="feedback feedback-error inline-flex-icon" role="alert">
+                <IconAlertTriangle className="icon-16" />
+                <span>{feedback}</span>
+              </p>
             )}
 
             <div className="modal-footer-actions">

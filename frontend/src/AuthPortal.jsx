@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { IconAlertTriangle, IconCheckCircle, IconEye, IconEyeOff, IconShield, IconTicket, IconUser } from './Icons.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SERVER_UNREACHABLE_MSG = 'Không kết nối được máy chủ. Vui lòng thử lại sau.';
@@ -170,10 +171,7 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
       <div className="auth-center-wrap">
         <div className="auth-brand-top">
           <span className="auth-logo-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4Z" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M13 6v2m0 4v2" />
-            </svg>
+            <IconTicket className="icon-22" />
           </span>
           <h1 className="auth-hero-brand">Bán vé giá rẻ</h1>
         </div>
@@ -184,18 +182,20 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
               type="button"
               role="tab"
               aria-selected={portal === 'customer'}
-              className={`portal-tab${portal === 'customer' ? ' is-active-customer' : ''}`}
+              className={`portal-tab inline-flex-icon center-flex${portal === 'customer' ? ' is-active-customer' : ''}`}
               onClick={() => setPortal('customer')}
             >
+              <IconUser className="icon-16" />
               <span>Khách hàng</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={portal === 'staff'}
-              className={`portal-tab${portal === 'staff' ? ' is-active-staff' : ''}`}
+              className={`portal-tab inline-flex-icon center-flex${portal === 'staff' ? ' is-active-staff' : ''}`}
               onClick={() => setPortal('staff')}
             >
+              <IconShield className="icon-16" />
               <span>Admin &amp; Nhân viên</span>
             </button>
           </div>
@@ -266,15 +266,19 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
                       <button
                         type="button"
                         className="pw-toggle-btn"
+                        aria-label={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                         onClick={() => setShowPw(v => !v)}
                       >
-                        {showPw ? 'Ẩn' : 'Hiện'}
+                        {showPw ? <IconEyeOff className="icon-16" /> : <IconEye className="icon-16" />}
                       </button>
                     </div>
                   </div>
 
                   {errorMsg && (
-                    <p className="feedback feedback-error" role="alert">⚠ {errorMsg}</p>
+                    <p className="feedback feedback-error inline-flex-icon" role="alert">
+                      <IconAlertTriangle className="icon-16" />
+                      <span>{errorMsg}</span>
+                    </p>
                   )}
 
                   <button type="submit" className="btn-primary auth-submit-btn" disabled={submitting}>
@@ -342,7 +346,10 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
                   </div>
 
                   {errorMsg && (
-                    <p className="feedback feedback-error" role="alert">⚠ {errorMsg}</p>
+                    <p className="feedback feedback-error inline-flex-icon" role="alert">
+                      <IconAlertTriangle className="icon-16" />
+                      <span>{errorMsg}</span>
+                    </p>
                   )}
 
                   <p className="privacy-note">
@@ -398,15 +405,19 @@ export function AuthPortal({ api, initialPortal = 'customer', onAuthSuccess, onB
                     <button
                       type="button"
                       className="pw-toggle-btn"
+                      aria-label={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                       onClick={() => setShowPw(v => !v)}
                     >
-                      {showPw ? 'Ẩn' : 'Hiện'}
+                      {showPw ? <IconEyeOff className="icon-16" /> : <IconEye className="icon-16" />}
                     </button>
                   </div>
                 </div>
 
                 {errorMsg && (
-                  <p className="feedback feedback-error" role="alert">⚠ {errorMsg}</p>
+                  <p className="feedback feedback-error inline-flex-icon" role="alert">
+                    <IconAlertTriangle className="icon-16" />
+                    <span>{errorMsg}</span>
+                  </p>
                 )}
 
                 <button type="submit" className="btn-staff-submit auth-submit-btn" disabled={submitting}>
@@ -576,7 +587,10 @@ export function ProfileModal({ open, account, api, onClose, onUpdated }) {
           </div>
 
           {status.type === 'error' && (
-            <p className="feedback feedback-error" role="alert">⚠ {status.text}</p>
+            <p className="feedback feedback-error inline-flex-icon" role="alert">
+              <IconAlertTriangle className="icon-16" />
+              <span>{status.text}</span>
+            </p>
           )}
 
           <div className="modal-footer-actions">
@@ -664,7 +678,10 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
         {receipt ? (
           <div className="eticket-receipt" aria-live="polite">
             <div className="eticket-header">
-              <span className="eticket-code-label">MÃ VÉ ĐIỆN TỬ (E-TICKET)</span>
+              <span className="eticket-code-label inline-flex-icon">
+                <IconCheckCircle className="icon-16" />
+                <span>MÃ VÉ ĐIỆN TỬ (E-TICKET)</span>
+              </span>
               <strong className="eticket-code">#{receipt.code}</strong>
             </div>
             <div className="eticket-body">
@@ -751,7 +768,10 @@ export function BookingModal({ open, ticket, api, onClose, onBooked }) {
             </div>
 
             {errorMsg && (
-              <p className="feedback feedback-error" role="alert">⚠ {errorMsg}</p>
+              <p className="feedback feedback-error inline-flex-icon" role="alert">
+                <IconAlertTriangle className="icon-16" />
+                <span>{errorMsg}</span>
+              </p>
             )}
 
             <div className="modal-footer-actions">

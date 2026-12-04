@@ -1,6 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import { AuthPortal, BookingModal, ProfileModal, getRoleMeta, loadSavedSession, saveSession } from './AuthPortal.jsx';
 import StaffManager from './StaffManager.jsx';
+import {
+  IconActivity,
+  IconAlertTriangle,
+  IconBolt,
+  IconBookmarkCheck,
+  IconCheck,
+  IconCheckCircle,
+  IconContainer,
+  IconCopy,
+  IconDatabase,
+  IconEdit,
+  IconGrid,
+  IconList,
+  IconLogOut,
+  IconPlus,
+  IconRefresh,
+  IconSearch,
+  IconShield,
+  IconTicket,
+  IconTrash,
+  IconUser,
+  IconUsers,
+  PosterArtwork,
+} from './Icons.jsx';
 
 const PAGE_SIZE = 12;
 const DEBOUNCE_MS = 300;
@@ -99,106 +123,30 @@ function getPosterTheme(category, id) {
     return { cls: 'poster-music', icon: 'music' };
   }
   if (cat.includes('công nghệ') || cat.includes('hội') || cat.includes('hoi') || cat.includes('tech')) {
-    return { cls: 'poster-conf', icon: 'stage' };
+    return { cls: 'poster-conf', icon: 'tech' };
   }
   if (cat.includes('thể thao') || cat.includes('the thao') || cat.includes('sport')) {
-    return { cls: 'poster-ocean', icon: 'trophy' };
+    return { cls: 'poster-ocean', icon: 'sport' };
   }
-  if (cat.includes('sân khấu') || cat.includes('triển lãm') || cat.includes('nghệ thuật')) {
-    return { cls: 'poster-royal', icon: 'mask' };
+  if (cat.includes('triển lãm') || cat.includes('nghệ thuật')) {
+    return { cls: 'poster-art', icon: 'art' };
+  }
+  if (cat.includes('sân khấu')) {
+    return { cls: 'poster-royal', icon: 'stage' };
   }
   if (cat.includes('workshop')) {
-    return { cls: 'poster-fest', icon: 'star' };
+    return { cls: 'poster-fest', icon: 'workshop' };
   }
   if (cat.includes('giải trí') || cat.includes('du lịch')) {
-    return { cls: 'poster-sunset', icon: 'star' };
+    return { cls: 'poster-sunset', icon: 'leisure' };
   }
-  const variants = ['poster-fest', 'poster-sunset', 'poster-ocean', 'poster-royal'];
-  return { cls: variants[(Number(id) || 0) % variants.length], icon: 'star' };
-}
-
-/* ===== Biểu tượng SVG nội tuyến ===== */
-function PosterArtwork({ kind }) {
-  if (kind === 'music') {
-    return (
-      <svg className="poster-svg" viewBox="0 0 320 120" fill="none" aria-hidden="true">
-        <circle cx="265" cy="24" r="64" fill="rgba(255,255,255,0.12)" />
-        <path d="M205 86V36l44-9v41" stroke="rgba(255,255,255,0.85)" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="196" cy="88" r="9" fill="rgba(255,255,255,0.9)" />
-        <circle cx="240" cy="72" r="9" fill="rgba(255,255,255,0.9)" />
-        <path d="M24 96h10M44 82v28M64 68v42M84 86v24M104 76v34" stroke="rgba(255,255,255,0.4)" strokeWidth="4.5" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (kind === 'stage') {
-    return (
-      <svg className="poster-svg" viewBox="0 0 320 120" fill="none" aria-hidden="true">
-        <polygon points="0,0 110,0 55,120 0,120" fill="rgba(255,255,255,0.08)" />
-        <rect x="192" y="26" width="98" height="64" rx="9" stroke="rgba(255,255,255,0.78)" strokeWidth="2.8" />
-        <path d="M210 48h60M210 64h38" stroke="rgba(255,255,255,0.82)" strokeWidth="3.2" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (kind === 'trophy') {
-    return (
-      <svg className="poster-svg" viewBox="0 0 320 120" fill="none" aria-hidden="true">
-        <circle cx="255" cy="60" r="60" fill="rgba(255,255,255,0.1)" />
-        <path d="M220 32h46v22a23 23 0 0 1-46 0V32Z" stroke="rgba(255,255,255,0.88)" strokeWidth="3" />
-        <path d="M243 77v15M228 92h30" stroke="rgba(255,255,255,0.88)" strokeWidth="3" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (kind === 'mask') {
-    return (
-      <svg className="poster-svg" viewBox="0 0 320 120" fill="none" aria-hidden="true">
-        <rect x="206" y="24" width="76" height="70" rx="35" stroke="rgba(255,255,255,0.82)" strokeWidth="2.8" />
-        <circle cx="230" cy="52" r="3.8" fill="rgba(255,255,255,0.9)" />
-        <circle cx="258" cy="52" r="3.8" fill="rgba(255,255,255,0.9)" />
-        <path d="M230 70c7 7 21 7 28 0" stroke="rgba(255,255,255,0.88)" strokeWidth="2.8" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  return (
-    <svg className="poster-svg" viewBox="0 0 320 120" fill="none" aria-hidden="true">
-      <circle cx="252" cy="60" r="66" fill="rgba(255,255,255,0.1)" />
-      <path d="M226 38h48a7 7 0 0 1 7 7v9a7 7 0 0 0 0 14v9a7 7 0 0 1-7 7h-48a7 7 0 0 1-7-7v-9a7 7 0 0 0 0-14v-9a7 7 0 0 1 7-7Z" stroke="rgba(255,255,255,0.85)" strokeWidth="2.8" />
-    </svg>
-  );
-}
-
-function IconTicketNav() {
-  return (
-    <svg className="icon-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4Z" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M13 6v2m0 4v2" />
-    </svg>
-  );
-}
-
-function IconUsersNav() {
-  return (
-    <svg className="icon-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-    </svg>
-  );
-}
-
-function IconPulseNav() {
-  return (
-    <svg className="icon-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M22 12h-4l-3 9L9 3l-3 9H2" />
-    </svg>
-  );
-}
-
-function IconPlus() {
-  return (
-    <svg className="icon-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
-    </svg>
-  );
+  const variants = [
+    { cls: 'poster-fest', icon: 'workshop' },
+    { cls: 'poster-sunset', icon: 'leisure' },
+    { cls: 'poster-ocean', icon: 'sport' },
+    { cls: 'poster-royal', icon: 'stage' },
+  ];
+  return variants[(Number(id) || 0) % variants.length];
 }
 
 /* ===== BẢN ĐỒ TOPOLOGY SỐNG & KIỂM TRA SỨC KHOẺ CỤM (MÀN HÌNH KỸ THUẬT) ===== */
@@ -248,8 +196,9 @@ function ClusterTopology({ activeDataNode }) {
         <h3 className="topology-title">Sơ đồ kiến trúc &amp; trạng thái nút trực tiếp</h3>
         <div className="topology-actions">
           {activeDataNode && (
-            <span className={`live-route-badge ${isRedisActive ? 'is-redis' : 'is-pg'}`}>
-              {isRedisActive ? '⚡ Đọc gần nhất: Redis HIT' : '🗄 Đọc gần nhất: PostgreSQL'}
+            <span className={`live-route-badge inline-flex-icon ${isRedisActive ? 'is-redis' : 'is-pg'}`}>
+              {isRedisActive ? <IconBolt className="icon-14" /> : <IconDatabase className="icon-14" />}
+              <span>{isRedisActive ? 'Đọc gần nhất: Redis HIT' : 'Đọc gần nhất: PostgreSQL'}</span>
             </span>
           )}
           <button
@@ -258,7 +207,8 @@ function ClusterTopology({ activeDataNode }) {
             disabled={probing}
             onClick={runHealthProbe}
           >
-            {probing ? 'Đang dò...' : '↻ Kiểm tra cụm'}
+            <IconRefresh className="icon-14" />
+            <span>{probing ? 'Đang dò...' : 'Kiểm tra cụm'}</span>
           </button>
         </div>
       </div>
@@ -449,7 +399,10 @@ function LoadBalancer() {
       </div>
 
       {lbError && (
-        <p className="feedback feedback-error" role="alert">⚠ {lbError}</p>
+        <p className="feedback feedback-error inline-flex-icon" role="alert">
+          <IconAlertTriangle className="icon-16" />
+          <span>{lbError}</span>
+        </p>
       )}
 
       <div className="scenario-grid">
@@ -509,7 +462,10 @@ function LoadBalancer() {
               return (
                 <div key={k} className="replica-bar-block">
                   <div className="replica-bar-head">
-                    <span className="mono-label" title={k}>📦 {k}</span>
+                    <span className="mono-label inline-flex-icon" title={k}>
+                      <IconContainer className="icon-14" />
+                      <span>{k}</span>
+                    </span>
                     <b className="mono-num">{v} req ({pct}%)</b>
                   </div>
                   <div className="bar-track bar-track-ideal">
@@ -526,7 +482,10 @@ function LoadBalancer() {
           <div className="scenario-top">
             <span className="scenario-badge">02 · REDIS CACHE</span>
             {speedupFactor && (
-              <span className="speedup-pill">⚡ {speedupFactor}×</span>
+              <span className="speedup-pill inline-flex-icon">
+                <IconBolt className="icon-14" />
+                <span>{speedupFactor}×</span>
+              </span>
             )}
           </div>
 
@@ -548,8 +507,9 @@ function LoadBalancer() {
           {stats && (
             <div className="cache-result-box" aria-live="polite">
               <div className="cache-result-top">
-                <span className={`cache-badge ${stats.cache === 'HIT' ? 'is-hit' : 'is-miss'}`}>
-                  {stats.cache === 'HIT' ? '✓ REDIS · HIT' : '● POSTGRES · MISS'}
+                <span className={`cache-badge inline-flex-icon ${stats.cache === 'HIT' ? 'is-hit' : 'is-miss'}`}>
+                  {stats.cache === 'HIT' ? <IconCheck className="icon-14" /> : <IconDatabase className="icon-14" />}
+                  <span>{stats.cache === 'HIT' ? 'REDIS · HIT' : 'POSTGRES · MISS'}</span>
                 </span>
                 <b className="latency-big">{stats.ms} ms</b>
               </div>
@@ -599,8 +559,9 @@ function LoadBalancer() {
           <div className="term-block">
             <div className="term-label-row">
               <span>1. Nhân bản 3 container Ticket Service:</span>
-              <button type="button" className="copy-btn" onClick={() => copyCli('./scripts/scale.sh 3')}>
-                {copiedCmd === './scripts/scale.sh 3' ? '✓ Đã chép' : 'Chép'}
+              <button type="button" className="copy-btn inline-flex-icon" onClick={() => copyCli('./scripts/scale.sh 3')}>
+                {copiedCmd === './scripts/scale.sh 3' ? <IconCheck className="icon-14" /> : <IconCopy className="icon-14" />}
+                <span>{copiedCmd === './scripts/scale.sh 3' ? 'Đã chép' : 'Chép'}</span>
               </button>
             </div>
             <code className="term-code" tabIndex={0}>./scripts/scale.sh 3</code>
@@ -609,8 +570,9 @@ function LoadBalancer() {
           <div className="term-block">
             <div className="term-label-row">
               <span>2. Giả lập sự cố dừng 1 bản sao:</span>
-              <button type="button" className="copy-btn" onClick={() => copyCli('./scripts/kill-one.sh')}>
-                {copiedCmd === './scripts/kill-one.sh' ? '✓ Đã chép' : 'Chép'}
+              <button type="button" className="copy-btn inline-flex-icon" onClick={() => copyCli('./scripts/kill-one.sh')}>
+                {copiedCmd === './scripts/kill-one.sh' ? <IconCheck className="icon-14" /> : <IconCopy className="icon-14" />}
+                <span>{copiedCmd === './scripts/kill-one.sh' ? 'Đã chép' : 'Chép'}</span>
               </button>
             </div>
             <code className="term-code" tabIndex={0}>./scripts/kill-one.sh</code>
@@ -621,10 +583,11 @@ function LoadBalancer() {
               <span>3. Xoá trắng Redis để đo lại MISS:</span>
               <button
                 type="button"
-                className="copy-btn"
+                className="copy-btn inline-flex-icon"
                 onClick={() => copyCli('sudo docker compose exec redis redis-cli FLUSHALL')}
               >
-                {copiedCmd === 'sudo docker compose exec redis redis-cli FLUSHALL' ? '✓ Đã chép' : 'Chép'}
+                {copiedCmd === 'sudo docker compose exec redis redis-cli FLUSHALL' ? <IconCheck className="icon-14" /> : <IconCopy className="icon-14" />}
+                <span>{copiedCmd === 'sudo docker compose exec redis redis-cli FLUSHALL' ? 'Đã chép' : 'Chép'}</span>
               </button>
             </div>
             <code className="term-code" tabIndex={0}>sudo docker compose exec redis redis-cli FLUSHALL</code>
@@ -898,14 +861,20 @@ function Users({ onTechInfo, onCountChange }) {
 
       {bannerMsg && (
         <div className="toast-strip" role="status" aria-live="polite">
-          <span>✓ {bannerMsg}</span>
+          <span className="inline-flex-icon">
+            <IconCheckCircle className="icon-16" />
+            <span>{bannerMsg}</span>
+          </span>
           <button type="button" className="toast-close" onClick={() => setBannerMsg('')} aria-label="Đóng">×</button>
         </div>
       )}
 
       {loadError && (
         <div className="state-box state-error" role="alert">
-          <p className="state-text">⚠ {loadError}</p>
+          <p className="state-text inline-flex-icon">
+            <IconAlertTriangle className="icon-18" />
+            <span>{loadError}</span>
+          </p>
           <button type="button" className="btn-secondary" onClick={() => setReloadNonce(n => n + 1)}>
             Thử lại
           </button>
@@ -953,7 +922,10 @@ function Users({ onTechInfo, onCountChange }) {
                       <td className="entity-secondary">{u.email}</td>
                       <td>
                         {u.has_account ? (
-                          <span className="role-pill is-customer">✓ Đã kích hoạt</span>
+                          <span className="role-pill is-customer">
+                            <IconCheck className="icon-14" />
+                            <span>Đã kích hoạt</span>
+                          </span>
                         ) : (
                           <span className="crm-only-pill">Hồ sơ CRM</span>
                         )}
@@ -985,14 +957,16 @@ function Users({ onTechInfo, onCountChange }) {
                               className="btn-secondary btn-compact"
                               onClick={() => openEditUser(u)}
                             >
-                              Sửa
+                              <IconEdit className="icon-14" />
+                              <span>Sửa</span>
                             </button>
                             <button
                               type="button"
                               className="btn-danger-outline btn-compact"
                               onClick={() => setConfirmDeleteId(u.id)}
                             >
-                              Xoá
+                              <IconTrash className="icon-14" />
+                              <span>Xoá</span>
                             </button>
                           </div>
                         )}
@@ -1058,7 +1032,10 @@ function Users({ onTechInfo, onCountChange }) {
             </div>
 
             {feedback.type === 'error' && (
-              <p className="feedback feedback-error" role="alert">⚠ {feedback.text}</p>
+              <p className="feedback feedback-error inline-flex-icon" role="alert">
+                <IconAlertTriangle className="icon-16" />
+                <span>{feedback.text}</span>
+              </p>
             )}
 
             <p className="privacy-note">
@@ -1077,15 +1054,6 @@ function Users({ onTechInfo, onCountChange }) {
         </div>
       </div>
     </section>
-  );
-}
-
-/* ===== BIỂU TƯỢNG NHÂN SỰ ===== */
-function IconShieldNav() {
-  return (
-    <svg className="icon-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-    </svg>
   );
 }
 
@@ -1648,7 +1616,7 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           >
-            <span className="brand-badge"><IconTicketNav /></span>
+            <span className="brand-badge"><IconTicket /></span>
             <h1 className="brand-title">Bán vé giá rẻ</h1>
           </button>
 
@@ -1660,7 +1628,7 @@ export default function App() {
               className={`admin-tab${activeView === 'tickets' ? ' is-active' : ''}`}
               onClick={() => setActiveView('tickets')}
             >
-              <IconTicketNav />
+              <IconTicket />
               <span>{isStaffOrAdmin ? 'Quản lý vé' : 'Sự kiện'}</span>
               <span className="tab-pill">{total}</span>
             </button>
@@ -1673,6 +1641,7 @@ export default function App() {
                 className={`admin-tab${activeView === 'my-bookings' ? ' is-active' : ''}`}
                 onClick={() => setActiveView('my-bookings')}
               >
+                <IconBookmarkCheck />
                 <span>Vé đã đặt</span>
                 <span className="tab-pill">{myBookings.length}</span>
               </button>
@@ -1686,7 +1655,7 @@ export default function App() {
                 className={`admin-tab${activeView === 'users' ? ' is-active' : ''}`}
                 onClick={() => setActiveView('users')}
               >
-                <IconUsersNav />
+                <IconUsers />
                 <span>Khách hàng</span>
                 {userCount !== null && <span className="tab-pill">{userCount}</span>}
               </button>
@@ -1700,7 +1669,7 @@ export default function App() {
                 className={`admin-tab${activeView === 'staff' ? ' is-active' : ''}`}
                 onClick={() => setActiveView('staff')}
               >
-                <IconShieldNav />
+                <IconShield />
                 <span>Nhân viên</span>
                 {staffCount !== null && <span className="tab-pill">{staffCount}</span>}
               </button>
@@ -1713,13 +1682,18 @@ export default function App() {
               className={`admin-tab${activeView === 'lab' ? ' is-active' : ''}`}
               onClick={() => setActiveView('lab')}
             >
-              <IconPulseNav />
+              <IconActivity />
               <span>Hệ thống</span>
             </button>
           </nav>
 
           <div className="header-right-bar" aria-live="polite">
-            {gatewayStatus === 'offline' && <span className="gw-pill is-offline">▲ Mất kết nối</span>}
+            {gatewayStatus === 'offline' && (
+              <span className="gw-pill is-offline inline-flex-icon">
+                <IconAlertTriangle className="icon-14" />
+                <span>Mất kết nối</span>
+              </span>
+            )}
             {session ? (
               <div className="account-cluster">
                 <span className={roleMeta.badgeCls}>{roleMeta.shortLabel}</span>
@@ -1732,25 +1706,28 @@ export default function App() {
                   <span className="account-mini-av" aria-hidden="true">{getInitial(session.account.name)}</span>
                   <span className="account-name-txt">{session.account.name}</span>
                 </button>
-                <button type="button" className="btn-logout-hdr" onClick={handleLogout}>
-                  Đăng xuất
+                <button type="button" className="btn-logout-hdr inline-flex-icon" onClick={handleLogout}>
+                  <IconLogOut className="icon-14" />
+                  <span>Đăng xuất</span>
                 </button>
               </div>
             ) : (
               <div className="guest-cluster">
                 <button
                   type="button"
-                  className="btn-hdr-cust"
+                  className="btn-hdr-cust inline-flex-icon"
                   onClick={() => openLoginPortal('customer')}
                 >
-                  🎫 Đăng nhập
+                  <IconUser className="icon-14" />
+                  <span>Đăng nhập</span>
                 </button>
                 <button
                   type="button"
-                  className="btn-logout-hdr"
+                  className="btn-logout-hdr inline-flex-icon"
                   onClick={() => openLoginPortal('staff')}
                 >
-                  🛡 Nội bộ
+                  <IconShield className="icon-14" />
+                  <span>Nội bộ</span>
                 </button>
               </div>
             )}
@@ -1763,11 +1740,12 @@ export default function App() {
             <div className="ticket-bar-filters">
               <label className="sr-only" htmlFor="ts-search-input">Tìm theo tên sự kiện</label>
               <div className="search-field-wrap">
+                <span className="search-prefix-icon"><IconSearch className="icon-16" /></span>
                 <input
                   ref={searchInputRef}
                   id="ts-search-input"
                   type="text"
-                  className="field-input field-input-sm input-with-action"
+                  className="field-input field-input-sm input-with-search input-with-action"
                   placeholder="Tìm tên sự kiện..."
                   maxLength={100}
                   value={searchInput}
@@ -1837,8 +1815,9 @@ export default function App() {
                       </li>
                     )}
                     {!catShowLoading && catError && (
-                      <li role="option" aria-selected="false" aria-disabled="true" className="dropdown-status dropdown-error">
-                        ⚠ {catError}
+                      <li role="option" aria-selected="false" aria-disabled="true" className="dropdown-status dropdown-error inline-flex-icon">
+                        <IconAlertTriangle className="icon-14" />
+                        <span>{catError}</span>
                       </li>
                     )}
                     {!catShowLoading && !catError && visibleCatOptions.length === 0 && (
@@ -1863,7 +1842,7 @@ export default function App() {
                           }}
                         >
                           <span>{opt.label}</span>
-                          {isSelected && <span aria-hidden="true">✓</span>}
+                          {isSelected && <IconCheck className="icon-14" />}
                         </li>
                       );
                     })}
@@ -1887,17 +1866,19 @@ export default function App() {
                 <div className="view-toggle" role="group" aria-label="Chế độ xem vé">
                   <button
                     type="button"
-                    className={`toggle-btn${ticketLayout === 'grid' ? ' is-selected' : ''}`}
+                    className={`toggle-btn inline-flex-icon${ticketLayout === 'grid' ? ' is-selected' : ''}`}
                     onClick={() => setTicketLayout('grid')}
                   >
-                    Thẻ
+                    <IconGrid className="icon-14" />
+                    <span>Thẻ</span>
                   </button>
                   <button
                     type="button"
-                    className={`toggle-btn${ticketLayout === 'table' ? ' is-selected' : ''}`}
+                    className={`toggle-btn inline-flex-icon${ticketLayout === 'table' ? ' is-selected' : ''}`}
                     onClick={() => setTicketLayout('table')}
                   >
-                    Bảng
+                    <IconList className="icon-14" />
+                    <span>Bảng</span>
                   </button>
                 </div>
 
@@ -1908,7 +1889,10 @@ export default function App() {
               </div>
             ) : (
               <div className="ticket-bar-actions">
-                <span className="storefront-guarantee">✓ Vé điện tử chính hãng · Xuất mã tức thì</span>
+                <span className="storefront-guarantee inline-flex-icon">
+                  <IconCheckCircle className="icon-16" />
+                  <span>Vé điện tử chính hãng · Xuất mã tức thì</span>
+                </span>
               </div>
             )}
           </div>
@@ -1983,7 +1967,10 @@ export default function App() {
 
           {storeBannerNotice && (
             <div className="toast-strip" role="status" aria-live="polite">
-              <span>✓ {storeBannerNotice}</span>
+              <span className="inline-flex-icon">
+                <IconCheckCircle className="icon-16" />
+                <span>{storeBannerNotice}</span>
+              </span>
               <button type="button" className="toast-close" onClick={() => setStoreBannerNotice('')} aria-label="Đóng">
                 ×
               </button>
@@ -1992,7 +1979,10 @@ export default function App() {
 
           {error && (
             <div className="state-box state-error" role="alert">
-              <p className="state-text">⚠ {error}</p>
+              <p className="state-text inline-flex-icon">
+                <IconAlertTriangle className="icon-18" />
+                <span>{error}</span>
+              </p>
               <button type="button" className="btn-primary" disabled={showLoading} onClick={() => setReloadNonce(n => n + 1)}>
                 Thử lại
               </button>
@@ -2075,14 +2065,16 @@ export default function App() {
                                   className="btn-secondary btn-compact flex-1"
                                   onClick={() => openEditTicketModal(t)}
                                 >
-                                  Sửa vé
+                                  <IconEdit className="icon-14" />
+                                  <span>Sửa vé</span>
                                 </button>
                                 <button
                                   type="button"
                                   className="btn-danger-outline btn-compact"
                                   onClick={() => setConfirmDeleteTicketId(t.id)}
                                 >
-                                  Xoá
+                                  <IconTrash className="icon-14" />
+                                  <span>Xoá</span>
                                 </button>
                               </>
                             )
@@ -2093,7 +2085,14 @@ export default function App() {
                               disabled={qty <= 0}
                               onClick={() => handleCustomerClickBook(t)}
                             >
-                              {qty > 0 ? '🎫 Đặt vé ngay' : 'Đã hết vé'}
+                              {qty > 0 ? (
+                                <>
+                                  <IconTicket className="icon-16" />
+                                  <span>Đặt vé ngay</span>
+                                </>
+                              ) : (
+                                'Đã hết vé'
+                              )}
                             </button>
                           )}
                         </div>
@@ -2158,14 +2157,16 @@ export default function App() {
                                     className="btn-secondary btn-compact"
                                     onClick={() => openEditTicketModal(t)}
                                   >
-                                    Sửa
+                                    <IconEdit className="icon-14" />
+                                    <span>Sửa</span>
                                   </button>
                                   <button
                                     type="button"
                                     className="btn-danger-outline btn-compact"
                                     onClick={() => setConfirmDeleteTicketId(t.id)}
                                   >
-                                    Xoá
+                                    <IconTrash className="icon-14" />
+                                    <span>Xoá</span>
                                   </button>
                                 </div>
                               )}
@@ -2406,7 +2407,10 @@ export default function App() {
             </div>
 
             {createStatus.type === 'error' && (
-              <p className="feedback feedback-error" role="alert">⚠ {createStatus.text}</p>
+              <p className="feedback feedback-error inline-flex-icon" role="alert">
+                <IconAlertTriangle className="icon-16" />
+                <span>{createStatus.text}</span>
+              </p>
             )}
 
             <div className="modal-footer-actions">
