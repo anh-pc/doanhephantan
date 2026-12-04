@@ -124,6 +124,14 @@ class TestTicketSearch(unittest.TestCase):
             assert status == 201, f"Seed ticket failed: {status} {body}"
             cls.created.append(body["ticket"])
 
+    @classmethod
+    def tearDownClass(cls):
+        for t in getattr(cls, "created", []):
+            try:
+                http_json("DELETE", f"/api/tickets/{t['id']}", token=cls.admin_token)
+            except Exception:
+                pass
+
     # AC1: tìm theo tên khớp một phần, không phân biệt hoa/thường, bỏ khoảng trắng đầu/cuối; rỗng = không lọc
     def test_ac1_search_by_name(self):
         status, body, _ = http_json("GET", "/api/tickets", {"q": f"  {self.prefix.upper()} hoi nghi  "})
@@ -267,6 +275,7 @@ class TestTicketSearch(unittest.TestCase):
         )
         self.assertEqual(s_post, 201)
         new_id = b_post["ticket"]["id"]
+        self.addCleanup(http_json, "DELETE", f"/api/tickets/{new_id}", token=self.admin_token)
 
         for _ in range(6):
             s_search, b_search, h_search = http_json(
@@ -322,6 +331,7 @@ class TestTicketSearch(unittest.TestCase):
         )
         self.assertEqual(s_create, 201)
         tid = b_create["ticket"]["id"]
+        self.addCleanup(http_json, "DELETE", f"/api/tickets/{tid}", token=self.admin_token)
 
         # Warm cache before PUT
         http_json("GET", "/api/tickets")
@@ -375,6 +385,7 @@ class TestTicketSearch(unittest.TestCase):
         )
         self.assertEqual(s_seed, 201)
         tid = b_seed["ticket"]["id"]
+        self.addCleanup(http_json, "DELETE", f"/api/tickets/{tid}", token=self.admin_token)
 
         s_book, b_book, _ = http_json(
             "POST",
