@@ -480,6 +480,28 @@ class TestTicketSearch(unittest.TestCase):
         )
         self.assertEqual(s_bad_tier, 400)
 
+    def test_demo_lab_endpoints(self):
+        s_flush, b_flush, _ = http_json("POST", "/api/tickets/cache/flush", payload={})
+        self.assertEqual(s_flush, 200)
+        self.assertIn("tickets:stats", b_flush.get("cleared", []))
+
+        s_race, b_race, _ = http_json(
+            "POST",
+            "/api/tickets/demo/race-test",
+            payload={"threads": 12, "stock": 3},
+        )
+        self.assertEqual(s_race, 200)
+        self.assertEqual(b_race["succeeded"], 3)
+        self.assertEqual(b_race["rejected"], 9)
+        self.assertEqual(b_race["final_stock"], 0)
+        self.assertFalse(b_race["overbooked"])
+        self.assertEqual(len(b_race["results"]), 12)
+
+        # Đảm bảo sự kiện tạm drace-* đã được dọn sạch hoàn toàn
+        s_chk, b_chk, _ = http_json("GET", "/api/tickets", {"q": "drace-"})
+        self.assertEqual(s_chk, 200)
+        self.assertEqual(b_chk["total"], 0)
+
     def test_users_and_staff_rbac_if_available(self):
         try:
             s_health, _, _ = http_json("GET", "/api/users/health", timeout=3)

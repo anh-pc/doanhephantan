@@ -4,6 +4,7 @@ Dịch vụ KHÔNG giữ trạng thái (stateless): dữ liệu bền vững ở
 dữ liệu cache ở Redis dùng chung -> có thể chạy nhiều bản sao (replica) phía sau load balancer.
 """
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import hmac
 import json
@@ -83,7 +84,7 @@ def db():
     """Connection pool PostgreSQL (tạo lười; mỗi tiến trình gunicorn có một pool)."""
     global _pool
     if _pool is None:
-        _pool = pool.ThreadedConnectionPool(1, 5, DATABASE_URL)
+        _pool = pool.ThreadedConnectionPool(1, 12, DATABASE_URL)
     return _pool
 
 
@@ -728,3 +729,99 @@ def book_ticket(ticket_id):
     }
     item = attach_tiers([serialize(row)])[0]
     return jsonify(ticket=item, booking=booking, served_by=HOSTNAME)
+
+
+@app.post("/api/tickets/cache/flush")
+def flush_demo_cache():
+    """Xoá chủ động 2 khoá cache đọc (tickets:list, tickets:stats) phục vụ demo MISS -> HIT trực tiếp trên Web."""
+    _maybe_ensure_schema()
+    cache_delete("tickets:list", "tickets:stats")
+    return jsonify(cleared=["tickets:list", "tickets:stats"], served_by=HOSTNAME)
+
+
+@app.post("/api/tickets/demo/race-test")
+def demo_race_test():
+    """Mô phỏng N khách hàng đồng thời tranh mua K vé VIP trên PostgreSQL thật (SELECT ... FOR UPDATE)."""
+    _maybe_ensure_schema()
+    t0 = time.perf_counter()
+    body = request.get_json(silent=True) or {}
+    threads = parse_bounded_int(body.get("threads"), 12, 4, 16)
+    stock = parse_bounded_int(body.get("stock"), 3, 1, 5)
+
+    ev_name = f"drace-{int(time.time() * 1000)}"
+
+    def _seed_temp(cur):
+        cur.execute(
+            "INSERT INTO tickets (event, price, quantity, category) VALUES (%s,%s,%s,%s) RETURNING *",
+            (ev_name, 400000, stock, "Âm nhạc"),
+        )
+        tk_row = cur.fetchall()[0]
+        cur.execute(
+            "INSERT INTO ticket_tiers (ticket_id, name, price, quantity, sort_order) "
+            "VALUES (%s, %s, %s, %s, %s) RETURNING *",
+            (tk_row["id"], "VIP", 400000, stock, 0),
+        )
+        tr_row = cur.fetchall()[0]
+        return tk_row["id"], tr_row["id"]
+
+    tid, tier_id = run_tx(_seed_temp)
+
+    def _attempt(worker_idx):
+        wt0 = time.perf_counter()
+
+        def _tx(cur):
+            cur.execute("SELECT id FROM tickets WHERE id=%s FOR UPDATE", (tid,))
+            if not cur.fetchall():
+                return 404, None
+            cur.execute(
+                "UPDATE ticket_tiers SET quantity = quantity - %s "
+                "WHERE id=%s AND ticket_id=%s AND quantity >= %s RETURNING *",
+                (1, tier_id, tid, 1),
+            )
+            if not cur.fetchall():
+                return 409, None
+            cur.execute(
+                "UPDATE tickets SET quantity = quantity - %s WHERE id=%s AND quantity >= %s RETURNING *",
+                (1, tid, 1),
+            )
+            if not cur.fetchall():
+                raise _TxHttpError(409, "Hết vé")
+            code = f"BV-{tid:03d}-R{worker_idx:02d}"
+            return 200, code
+
+        try:
+            st, code = run_tx(_tx)
+        except _TxHttpError as err:
+            st, code = err.status_code, None
+        return {
+            "thread": worker_idx,
+            "status": st,
+            "code": code,
+            "ms": round((time.perf_counter() - wt0) * 1000, 1),
+        }
+
+    try:
+        with ThreadPoolExecutor(max_workers=min(threads, 10)) as ex:
+            results = list(ex.map(_attempt, range(1, threads + 1)))
+        left_rows = query(
+            "SELECT quantity FROM ticket_tiers WHERE id=%s AND ticket_id=%s",
+            (tier_id, tid),
+        )
+        final_stock = int(left_rows[0]["quantity"]) if left_rows else 0
+    finally:
+        query("DELETE FROM tickets WHERE id=%s RETURNING *", (tid,), commit=True)
+
+    results.sort(key=lambda r: r["thread"])
+    succeeded = sum(1 for r in results if r["status"] == 200)
+    rejected = sum(1 for r in results if r["status"] == 409)
+    return jsonify(
+        threads=threads,
+        initial_stock=stock,
+        succeeded=succeeded,
+        rejected=rejected,
+        final_stock=final_stock,
+        overbooked=(final_stock < 0 or succeeded > stock),
+        served_by=HOSTNAME,
+        elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
+        results=results,
+    )

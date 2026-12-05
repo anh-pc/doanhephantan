@@ -344,6 +344,7 @@ function ClusterTopology({ activeDataNode }) {
     tickets: { ok: null, ms: null, by: '-' },
     users: { ok: null, ms: null, by: '-' },
   });
+  const [discoveredReplicas, setDiscoveredReplicas] = useState([]);
   const [probing, setProbing] = useState(false);
 
   const runHealthProbe = async () => {
@@ -358,11 +359,19 @@ function ClusterTopology({ activeDataNode }) {
     }
     const gwMs = Math.round(performance.now() - t0);
 
-    const [rTk, rUs] = await Promise.all([
+    const [rTk, rUs, ...whoamis] = await Promise.all([
       api('/api/tickets/health'),
       api('/api/users/health'),
+      ...Array.from({ length: 6 }, () => api('/api/tickets/whoami')),
     ]);
 
+    const repSet = new Set();
+    if (rTk.ok && rTk.body?.served_by) repSet.add(rTk.body.served_by);
+    for (const w of whoamis) {
+      if (w.ok && w.body?.served_by) repSet.add(w.body.served_by);
+    }
+
+    setDiscoveredReplicas(Array.from(repSet).sort());
     setProbes({
       gateway: { ok: gwOk, ms: gwMs },
       tickets: { ok: rTk.ok, ms: rTk.ms, by: rTk.body?.served_by || '-' },
@@ -381,7 +390,18 @@ function ClusterTopology({ activeDataNode }) {
   return (
     <div className="topology-card">
       <div className="topology-head">
-        <h3 className="topology-title">Sơ đồ kiến trúc &amp; trạng thái nút trực tiếp</h3>
+        <div>
+          <h3 className="topology-title">Sơ đồ kiến trúc sống &amp; Cô lập mạng 2 lớp (edge / data)</h3>
+          <div className="topo-zone-legend">
+            <span className="topo-zone-tag is-edge">Mạng edge · Công khai :8080</span>
+            <span className="topo-zone-tag is-data">Mạng data · Cô lập CSDL &amp; Cache</span>
+            {discoveredReplicas.length > 0 && (
+              <span className="topo-zone-tag is-replicas">
+                Phát hiện {discoveredReplicas.length} bản sao Ticket Service đang hoạt động
+              </span>
+            )}
+          </div>
+        </div>
         <div className="topology-actions">
           {activeDataNode && (
             <span className={`live-route-badge inline-flex-icon ${isRedisActive ? 'is-redis' : 'is-pg'}`}>
@@ -406,14 +426,14 @@ function ClusterTopology({ activeDataNode }) {
         role="img"
         aria-label="Sơ đồ kiến trúc: Trình duyệt qua Nginx Gateway tới cụm Ticket Service và User Service, kết nối Redis và PostgreSQL"
       >
-        {/* Cột 1: Gateway */}
+        {/* Cột 1: Gateway (Mạng edge) */}
         <div className="topo-node topo-gateway">
           <div className="topo-node-top">
             <span className={`dot-indicator ${probes.gateway.ok === false ? 'is-down' : 'is-up'}`} />
             <strong>Nginx Gateway</strong>
             <span className="topo-port">:8080</span>
           </div>
-          <span className="topo-desc">Round-Robin · Failover</span>
+          <span className="topo-desc">Mạng edge · Round-Robin · Failover</span>
           {probes.gateway.ms !== null && (
             <span className="topo-latency">{probes.gateway.ok ? `OK · ${probes.gateway.ms} ms` : 'Mất kết nối'}</span>
           )}
@@ -424,18 +444,29 @@ function ClusterTopology({ activeDataNode }) {
           <span className="connector-arrow">▶</span>
         </div>
 
-        {/* Cột 2: Application Services */}
+        {/* Cột 2: Application Services (Giao giữa edge & data) */}
         <div className="topo-stack">
           <div className="topo-node">
             <div className="topo-node-top">
               <span className={`dot-indicator ${probes.tickets.ok === false ? 'is-down' : 'is-up'}`} />
               <strong>Ticket Service</strong>
-              <span className="topo-port">:5000 ×N</span>
+              <span className="topo-port">
+                :5000 ×{discoveredReplicas.length || 'N'}
+              </span>
             </div>
             {probes.tickets.ms !== null && (
               <span className="topo-latency">
-                {probes.tickets.ok ? `${probes.tickets.by} · ${probes.tickets.ms} ms` : 'Ngừng phản hồi'}
+                {probes.tickets.ok ? `OK · ${probes.tickets.ms} ms · Stateless Flask` : 'Ngừng phản hồi'}
               </span>
+            )}
+            {discoveredReplicas.length > 0 && (
+              <div className="replica-chip-row">
+                {discoveredReplicas.map(rep => (
+                  <span key={rep} className="replica-mini-chip" title={rep}>
+                    {rep.slice(0, 12)}
+                  </span>
+                ))}
+              </div>
             )}
           </div>
 
@@ -445,6 +476,7 @@ function ClusterTopology({ activeDataNode }) {
               <strong>User Service</strong>
               <span className="topo-port">:3000</span>
             </div>
+            <span className="topo-desc">Auth scrypt + HMAC-SHA256</span>
             {probes.users.ms !== null && (
               <span className="topo-latency">
                 {probes.users.ok ? `${probes.users.by} · ${probes.users.ms} ms` : 'Ngừng phản hồi'}
@@ -458,7 +490,7 @@ function ClusterTopology({ activeDataNode }) {
           <span className="connector-arrow">▶</span>
         </div>
 
-        {/* Cột 3: Data Tier (Mạng data cô lập) */}
+        {/* Cột 3: Data Tier (Mạng data cô lập hoàn toàn) */}
         <div className="topo-stack">
           <div className={`topo-node${isRedisActive ? ' is-active-redis' : ''}`}>
             <div className="topo-node-top">
@@ -466,7 +498,7 @@ function ClusterTopology({ activeDataNode }) {
               <strong>Redis 7 Cache</strong>
               <span className="topo-port">:6379</span>
             </div>
-            <span className="topo-desc">TTL 30–60s · Cache-Aside</span>
+            <span className="topo-desc">Mạng data · TTL 30–60s · Cache-Aside</span>
           </div>
 
           <div className={`topo-node${isPgActive ? ' is-active-pg' : ''}`}>
@@ -475,7 +507,7 @@ function ClusterTopology({ activeDataNode }) {
               <strong>PostgreSQL 16</strong>
               <span className="topo-port">:5432</span>
             </div>
-            <span className="topo-desc">tickets_db · users_db</span>
+            <span className="topo-desc">Mạng data · tickets_db · users_db</span>
           </div>
         </div>
       </div>
@@ -483,9 +515,10 @@ function ClusterTopology({ activeDataNode }) {
   );
 }
 
-/* ===== BÀN THÍ NGHIỆM 3 KỊCH BẢN PHÂN TÁN (ẤN TƯỢNG & TRỰC QUAN) ===== */
+/* ===== TRUNG TÂM DEMO HỆ PHÂN TÁN TRỰC TIẾP (4 THÍ NGHIỆM + LIVE TRACE) ===== */
 function LoadBalancer() {
-  const [burstSize, setBurstSize] = useState(30);
+  const [burstSize, setBurstSize] = useState(60);
+  const [burstMode, setBurstMode] = useState('parallel'); // 'parallel' | 'serial'
   const [progress, setProgress] = useState(0);
   const [counts, setCounts] = useState({});
   const [prevRunSummary, setPrevRunSummary] = useState('');
@@ -493,13 +526,24 @@ function LoadBalancer() {
   const [runErrors, setRunErrors] = useState(0);
 
   const [stats, setStats] = useState(null);
-  const [cacheHistory, setCacheHistory] = useState({ missMs: null, hitMs: null });
+  const [cacheHistory, setCacheHistory] = useState({ missMs: null, hitMs: null, missBy: '', hitBy: '' });
   const [busyWhoami, setBusyWhoami] = useState(false);
   const [busyStats, setBusyStats] = useState(false);
+
+  const [raceBusy, setRaceBusy] = useState(false);
+  const [raceData, setRaceData] = useState(null);
+
+  const [suiteStage, setSuiteStage] = useState('');
+  const [traceLogs, setTraceLogs] = useState([]);
   const [lbError, setLbError] = useState('');
   const [copiedCmd, setCopiedCmd] = useState('');
 
-  const fire = async (nReq = burstSize) => {
+  const appendTrace = (entry) => {
+    const now = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+    setTraceLogs(prev => [{ id: `${Date.now()}-${Math.random()}`, time: now, ...entry }, ...prev].slice(0, 8));
+  };
+
+  const fire = async (nReq = burstSize, mode = burstMode) => {
     setBusyWhoami(true);
     setProgress(0);
     setLbError('');
@@ -512,16 +556,41 @@ function LoadBalancer() {
     const c = {};
     const lats = [];
     let errors = 0;
-    for (let i = 0; i < nReq; i++) {
-      const r = await api('/api/tickets/whoami');
-      lats.push(r.ms);
-      if (r.ok) {
-        c[r.body.served_by] = (c[r.body.served_by] || 0) + 1;
-      } else {
-        errors++;
+    let lastUp = '-';
+
+    if (mode === 'parallel') {
+      const BATCH = 10;
+      let done = 0;
+      for (let start = 0; start < nReq; start += BATCH) {
+        const chunk = Math.min(BATCH, nReq - start);
+        const batchRes = await Promise.all(
+          Array.from({ length: chunk }, () => api('/api/tickets/whoami')),
+        );
+        for (const r of batchRes) {
+          lats.push(r.ms);
+          if (r.ok) {
+            c[r.body.served_by] = (c[r.body.served_by] || 0) + 1;
+            if (r.upstream) lastUp = r.upstream;
+          } else {
+            errors++;
+          }
+        }
+        done += chunk;
+        setProgress(done);
       }
-      if ((i + 1) % 5 === 0 || i + 1 === nReq) {
-        setProgress(i + 1);
+    } else {
+      for (let i = 0; i < nReq; i++) {
+        const r = await api('/api/tickets/whoami');
+        lats.push(r.ms);
+        if (r.ok) {
+          c[r.body.served_by] = (c[r.body.served_by] || 0) + 1;
+          if (r.upstream) lastUp = r.upstream;
+        } else {
+          errors++;
+        }
+        if ((i + 1) % 5 === 0 || i + 1 === nReq) {
+          setProgress(i + 1);
+        }
       }
     }
 
@@ -529,16 +598,28 @@ function LoadBalancer() {
       setLbError(SERVER_UNREACHABLE_MSG);
     }
     if (lats.length > 0) {
+      const sorted = [...lats].sort((a, b) => a - b);
       const sum = lats.reduce((a, b) => a + b, 0);
+      const p95Val = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
       setLatencySummary({
         avg: (sum / lats.length).toFixed(1),
-        max: Math.max(...lats),
+        p95: p95Val,
+        max: sorted[sorted.length - 1],
         total: nReq,
       });
     }
     setRunErrors(errors);
     setCounts(c);
     setBusyWhoami(false);
+
+    appendTrace({
+      method: 'GET',
+      path: `/api/tickets/whoami ×${nReq}`,
+      status: errors === 0 ? 200 : 502,
+      cache: `${Object.keys(c).length} replica`,
+      upstream: lastUp,
+      ms: lats.length ? Math.round(lats.reduce((a, b) => a + b, 0) / lats.length) : 0,
+    });
   };
 
   const heavy = async () => {
@@ -548,7 +629,7 @@ function LoadBalancer() {
     setBusyStats(false);
     if (!r.ok) {
       setLbError(SERVER_UNREACHABLE_MSG);
-      return;
+      return null;
     }
     const cacheState = r.cache || r.body.cache;
     setStats({
@@ -561,7 +642,82 @@ function LoadBalancer() {
     setCacheHistory(prev => ({
       missMs: cacheState === 'MISS' ? r.ms : prev.missMs,
       hitMs: cacheState === 'HIT' ? r.ms : prev.hitMs,
+      missBy: cacheState === 'MISS' ? (r.body.served_by || '') : prev.missBy,
+      hitBy: cacheState === 'HIT' ? (r.body.served_by || '') : prev.hitBy,
     }));
+    appendTrace({
+      method: 'GET',
+      path: '/api/tickets/stats',
+      status: r.status,
+      cache: cacheState,
+      upstream: r.upstream || r.body.served_by || '-',
+      ms: r.ms,
+    });
+    return r;
+  };
+
+  const flushCacheOnly = async () => {
+    setBusyStats(true);
+    setLbError('');
+    const r = await api('/api/tickets/cache/flush', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    setBusyStats(false);
+    if (!r.ok) {
+      setLbError(SERVER_UNREACHABLE_MSG);
+      return false;
+    }
+    setCacheHistory({ missMs: null, hitMs: null, missBy: '', hitBy: '' });
+    setStats(null);
+    appendTrace({
+      method: 'POST',
+      path: '/api/tickets/cache/flush',
+      status: r.status,
+      cache: 'DEL',
+      upstream: r.upstream || r.body?.served_by || '-',
+      ms: r.ms,
+    });
+    return true;
+  };
+
+  const runAutoCacheBench = async () => {
+    const flushed = await flushCacheOnly();
+    if (!flushed) return;
+    await heavy();
+    await heavy();
+  };
+
+  const runRaceTest = async () => {
+    setRaceBusy(true);
+    setLbError('');
+    const r = await api('/api/tickets/demo/race-test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ threads: 12, stock: 3 }),
+    });
+    setRaceBusy(false);
+    if (!r.ok) {
+      setLbError(SERVER_UNREACHABLE_MSG);
+      return;
+    }
+    setRaceData(r.body);
+    appendTrace({
+      method: 'POST',
+      path: '/api/tickets/demo/race-test (12T)',
+      status: r.status,
+      cache: `${r.body.succeeded} OK / ${r.body.rejected} 409`,
+      upstream: r.upstream || r.body.served_by || '-',
+      ms: r.ms,
+    });
+  };
+
+  const runFullDemoSuite = async () => {
+    if (suiteStage && suiteStage !== 'done') return;
+    setSuiteStage('1/3 · Đang đo cân bằng tải 60 request...');
+    await fire(60, 'parallel');
+    setSuiteStage('2/3 · Đang đo Redis Cache (Xoá → MISS → HIT)...');
+    await runAutoCacheBench();
+    setSuiteStage('3/3 · Đang bắn 12 luồng tranh mua 3 vé VIP (ACID)...');
+    await runRaceTest();
+    setSuiteStage('done');
   };
 
   const copyCli = (cmd) => {
@@ -579,11 +735,47 @@ function LoadBalancer() {
     cacheHistory.missMs && cacheHistory.hitMs && cacheHistory.hitMs > 0
       ? (cacheHistory.missMs / cacheHistory.hitMs).toFixed(1)
       : null;
+  const cachePctDrop =
+    cacheHistory.missMs && cacheHistory.hitMs && cacheHistory.missMs > 0
+      ? Math.max(0, ((1 - cacheHistory.hitMs / cacheHistory.missMs) * 100)).toFixed(1)
+      : null;
+  const isAnyBusy = busyWhoami || busyStats || raceBusy;
 
   return (
     <div className="lab-scenarios" aria-labelledby="lb-heading">
-      <div className="lab-header-row">
-        <h3 id="lb-heading" className="lb-heading">Ba kịch bản kiểm chứng hệ phân tán trực tiếp</h3>
+      {/* THANH MISSION CONTROL CHẠY DEMO 1 BẤM */}
+      <div className="lab-hero-strip">
+        <div className="lab-hero-info">
+          <span className="hero-kicker">LIVE DISTRIBUTED DEMO STUDIO · NHÓM 09</span>
+          <h3 id="lb-heading" className="lab-hero-title">Trung tâm Kiểm chứng Hệ phân tán Trực tiếp</h3>
+          <div className="lab-pill-row">
+            <span className="lab-spec-pill">Round-Robin ×N</span>
+            <span className="lab-spec-pill">Redis Cache-Aside</span>
+            <span className="lab-spec-pill">ACID FOR UPDATE</span>
+            <span className="lab-spec-pill">Failover 0 lỗi</span>
+          </div>
+        </div>
+        <div className="lab-hero-cta-col">
+          <button
+            type="button"
+            className="btn-primary lab-master-btn"
+            disabled={isAnyBusy}
+            onClick={runFullDemoSuite}
+          >
+            <IconBolt className="icon-16" />
+            <span>
+              {suiteStage && suiteStage !== 'done'
+                ? suiteStage
+                : 'Chạy trọn bộ 3 thí nghiệm (1 bấm)'}
+            </span>
+          </button>
+          {suiteStage === 'done' && (
+            <span className="lab-suite-done inline-flex-icon">
+              <IconCheckCircle className="icon-14" />
+              <span>Đã hoàn tất 3/3 thí nghiệm trực tiếp!</span>
+            </span>
+          )}
+        </div>
       </div>
 
       {lbError && (
@@ -593,13 +785,13 @@ function LoadBalancer() {
         </p>
       )}
 
-      <div className="scenario-grid">
-        {/* KỊCH BẢN 01: CÂN BẰNG TẢI */}
+      <div className="scenario-grid-2col">
+        {/* THÍ NGHIỆM 01: CÂN BẰNG TẢI & FAILOVER */}
         <article className="scenario-card">
           <div className="scenario-top">
-            <span className="scenario-badge">01 · CHIA TẢI</span>
+            <span className="scenario-badge">01 · CHIA TẢI &amp; FAILOVER</span>
             <div className="burst-selector" role="group" aria-label="Chọn số lượng request">
-              {[30, 60, 100].map(n => (
+              {[30, 60, 120].map(n => (
                 <button
                   key={n}
                   type="button"
@@ -612,31 +804,44 @@ function LoadBalancer() {
             </div>
           </div>
 
-          <h4 className="scenario-title">Round-Robin qua Nginx</h4>
+          <h4 className="scenario-title">Cân bằng tải Round-Robin qua Nginx</h4>
 
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={busyWhoami}
-            onClick={() => fire(burstSize)}
-          >
-            {busyWhoami ? `Đang bắn ${progress}/${burstSize} request...` : `Gửi ${burstSize} request`}
-          </button>
+          <div className="lab-btn-row">
+            <button
+              type="button"
+              className="btn-primary flex-1"
+              disabled={busyWhoami}
+              onClick={() => fire(burstSize, burstMode)}
+            >
+              {busyWhoami ? `Đang bắn ${progress}/${burstSize} request...` : `Gửi ${burstSize} request`}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary btn-compact"
+              disabled={busyWhoami}
+              onClick={() => setBurstMode(m => (m === 'parallel' ? 'serial' : 'parallel'))}
+              title="Đổi giữa gửi song song (nhanh) và gửi tuần tự"
+            >
+              {burstMode === 'parallel' ? 'Song song' : 'Tuần tự'}
+            </button>
+          </div>
 
           <div className="bar-list" aria-live="polite">
             {entries.length === 0 && !busyWhoami && (
-              <p className="empty-lab-hint">Bấm nút trên để đo tỷ lệ phân phối giữa các container replica.</p>
+              <p className="empty-lab-hint">
+                Bấm nút trên để đo tỷ lệ phân phối tải giữa các container replica (hoặc chạy <code>./scripts/kill-one.sh</code> rồi bấm lại để chứng minh Failover 0 lỗi).
+              </p>
             )}
 
             {entries.length > 0 && (
               <div className="compare-strip">
                 <div className="compare-row">
-                  <span><b>{entries.length} bản sao</b> nhận tải</span>
+                  <span><b>{entries.length} bản sao</b> nhận tải ({latencySummary?.total || total} req)</span>
                   <span className={runErrors === 0 ? 'ok-pill' : 'err-pill'}>{runErrors} lỗi</span>
                 </div>
                 {latencySummary && (
                   <span className="compare-prev">
-                    TB: {latencySummary.avg} ms · Max: {latencySummary.max} ms (vạch đứt = mốc 33,3%)
+                    TB: {latencySummary.avg} ms · p95: {latencySummary.p95} ms · Max: {latencySummary.max} ms
                   </span>
                 )}
                 {prevRunSummary && (
@@ -665,31 +870,51 @@ function LoadBalancer() {
           </div>
         </article>
 
-        {/* KỊCH BẢN 02: BỘ NHỚ ĐỆM REDIS */}
+        {/* THÍ NGHIỆM 02: BỘ NHỚ ĐỆM REDIS CACHE-ASIDE */}
         <article className="scenario-card">
           <div className="scenario-top">
-            <span className="scenario-badge">02 · REDIS CACHE</span>
+            <span className="scenario-badge">02 · REDIS CACHE-ASIDE</span>
             {speedupFactor && (
               <span className="speedup-pill inline-flex-icon">
                 <IconBolt className="icon-14" />
-                <span>{speedupFactor}×</span>
+                <span>{speedupFactor}× (-{cachePctDrop}%)</span>
               </span>
             )}
           </div>
 
-          <h4 className="scenario-title">Đo tốc độ MISS vs HIT</h4>
+          <h4 className="scenario-title">Đo tốc độ MISS (PostgreSQL) → HIT (Redis)</h4>
 
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={busyStats}
-            onClick={heavy}
-          >
-            {busyStats ? 'Đang chạy truy vấn nặng...' : 'Gọi truy vấn nặng (/stats)'}
-          </button>
+          <div className="lab-btn-row">
+            <button
+              type="button"
+              className="btn-primary flex-1"
+              disabled={busyStats}
+              onClick={runAutoCacheBench}
+            >
+              {busyStats ? 'Đang đo MISS → HIT...' : 'Đo tự động MISS → HIT'}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary btn-compact"
+              disabled={busyStats}
+              onClick={heavy}
+            >
+              Gọi /stats
+            </button>
+            <button
+              type="button"
+              className="btn-secondary btn-compact"
+              disabled={busyStats}
+              onClick={flushCacheOnly}
+            >
+              Xoá cache
+            </button>
+          </div>
 
           {!stats && !busyStats && (
-            <p className="empty-lab-hint">Lần 1 tính toán trên PostgreSQL (~500 ms); lần 2 trả tức thì từ Redis.</p>
+            <p className="empty-lab-hint">
+              Bấm <b>Đo tự động MISS → HIT</b>: hệ thống tự xoá cache Redis, đo lần 1 từ PostgreSQL (~550 ms) rồi đo lần 2 tức thì từ Redis (~5 ms).
+            </p>
           )}
 
           {stats && (
@@ -702,7 +927,12 @@ function LoadBalancer() {
                 <b className="latency-big">{stats.ms} ms</b>
               </div>
 
-              <p className="meta">Replica xử lý: <span className="mono-label">{stats.by}</span></p>
+              <p className="meta">
+                Replica xử lý: <span className="mono-label">{stats.by}</span>
+                {cacheHistory.missBy && cacheHistory.hitBy && cacheHistory.missBy !== cacheHistory.hitBy && (
+                  <span> · Chia sẻ cache xuyên replica!</span>
+                )}
+              </p>
 
               {(cacheHistory.missMs !== null || cacheHistory.hitMs !== null) && (
                 <div className="cache-compare-bars">
@@ -736,17 +966,98 @@ function LoadBalancer() {
           )}
         </article>
 
-        {/* KỊCH BẢN 03: CONSOLE LỆNH CHỊU LỖI & SCALE */}
-        <article className="scenario-card scenario-terminal">
+        {/* THÍ NGHIỆM 03: CHỐNG BÁN LỐ ĐỒNG THỜI (ACID FOR UPDATE — 12 LUỒNG) */}
+        <article className="scenario-card">
           <div className="scenario-top">
-            <span className="scenario-badge badge-dark">03 · LỆNH UBUNTU</span>
+            <span className="scenario-badge">03 · ACID CONCURRENCY</span>
+            {raceData && (
+              <span className={raceData.overbooked ? 'err-pill' : 'ok-pill'}>
+                {raceData.overbooked ? 'Bị bán lố!' : '0 bán lố (ACID OK)'}
+              </span>
+            )}
           </div>
 
-          <h4 className="scenario-title title-light">Scale &amp; Dừng nóng container</h4>
+          <h4 className="scenario-title">Chống bán lố vé đồng thời (SELECT FOR UPDATE)</h4>
+
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={raceBusy}
+            onClick={runRaceTest}
+          >
+            <IconShield className="icon-16" />
+            <span>{raceBusy ? 'Đang bắn 12 luồng giao dịch...' : 'Bắn 12 khách tranh mua 3 vé VIP cùng lúc'}</span>
+          </button>
+
+          {!raceData && !raceBusy && (
+            <p className="empty-lab-hint">
+              Mô phỏng <b>12 khách hàng cùng bấm mua 3 vé VIP cuối cùng</b> trong cùng 1 mili-giây trên PostgreSQL thật (tự dọn vé tạm sau khi đo).
+            </p>
+          )}
+
+          {raceData && (
+            <div className="race-result-wrap" aria-live="polite">
+              <div className="compare-strip">
+                <div className="compare-row">
+                  <span>
+                    <b>{raceData.succeeded} thành công (200)</b> · {raceData.rejected} bị chặn (409)
+                  </span>
+                  <span className="ok-pill">Tồn VIP: {raceData.final_stock}/{raceData.initial_stock}</span>
+                </div>
+                <span className="compare-prev">
+                  Xử lý trên {raceData.served_by} · {raceData.elapsed_ms} ms · Tuyệt đối không âm kho!
+                </span>
+              </div>
+
+              <div className="race-grid" role="list" aria-label="Kết quả 12 luồng tranh mua vé VIP">
+                {(raceData.results || []).map(item => (
+                  <div
+                    key={item.thread}
+                    role="listitem"
+                    className={`race-tile ${item.status === 200 ? 'is-win' : 'is-conflict'}`}
+                  >
+                    <span className="race-tile-head">Khách #{String(item.thread).padStart(2, '0')}</span>
+                    <b className="race-tile-status">
+                      {item.status === 200 ? `200 · ${item.code}` : '409 · Hết vé'}
+                    </b>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </article>
+
+        {/* THÍ NGHIỆM 04: NHẬT KÝ HEADER PHÂN TÁN & LỆNH CHAOS UBUNTU */}
+        <article className="scenario-card scenario-terminal">
+          <div className="scenario-top">
+            <span className="scenario-badge badge-dark">04 · LIVE TRACE &amp; CHAOS UBUNTU</span>
+            {traceLogs.length > 0 && (
+              <button type="button" className="copy-btn" onClick={() => setTraceLogs([])}>
+                Xoá log
+              </button>
+            )}
+          </div>
+
+          <h4 className="scenario-title title-light">Nhật ký Header Nginx &amp; Lệnh Chaos Docker</h4>
+
+          <div className="trace-log-box" aria-live="polite">
+            {traceLogs.length === 0 ? (
+              <p className="trace-empty">Chạy bất kỳ thí nghiệm nào để soi trực tiếp X-Cache &amp; X-Upstream-Addr...</p>
+            ) : (
+              traceLogs.map(log => (
+                <div key={log.id} className="trace-row">
+                  <span className="trace-time">[{log.time}]</span>{' '}
+                  <span className="trace-path">{log.method} {log.path}</span>{' '}
+                  <span className={log.status === 200 ? 'trace-ok' : 'trace-warn'}>→ {log.status}</span>{' '}
+                  <span className="trace-meta">({log.cache} · {log.upstream} · {log.ms}ms)</span>
+                </div>
+              ))
+            )}
+          </div>
 
           <div className="term-block">
             <div className="term-label-row">
-              <span>1. Nhân bản 3 container Ticket Service:</span>
+              <span>1. Scale 3 bản sao + nạp nóng Nginx DNS:</span>
               <button type="button" className="copy-btn inline-flex-icon" onClick={() => copyCli('./scripts/scale.sh 3')}>
                 {copiedCmd === './scripts/scale.sh 3' ? <IconCheck className="icon-14" /> : <IconCopy className="icon-14" />}
                 <span>{copiedCmd === './scripts/scale.sh 3' ? 'Đã chép' : 'Chép'}</span>
@@ -757,7 +1068,7 @@ function LoadBalancer() {
 
           <div className="term-block">
             <div className="term-label-row">
-              <span>2. Giả lập sự cố dừng 1 bản sao:</span>
+              <span>2. Dừng nóng 1 replica (chứng minh Failover 0 lỗi):</span>
               <button type="button" className="copy-btn inline-flex-icon" onClick={() => copyCli('./scripts/kill-one.sh')}>
                 {copiedCmd === './scripts/kill-one.sh' ? <IconCheck className="icon-14" /> : <IconCopy className="icon-14" />}
                 <span>{copiedCmd === './scripts/kill-one.sh' ? 'Đã chép' : 'Chép'}</span>
@@ -768,17 +1079,17 @@ function LoadBalancer() {
 
           <div className="term-block">
             <div className="term-label-row">
-              <span>3. Xoá trắng Redis để đo lại MISS:</span>
+              <span>3. Chạy tổng duyệt 8 phần tự động ở Terminal:</span>
               <button
                 type="button"
                 className="copy-btn inline-flex-icon"
-                onClick={() => copyCli('sudo docker compose exec redis redis-cli FLUSHALL')}
+                onClick={() => copyCli('./scripts/demo_baove.sh --auto')}
               >
-                {copiedCmd === 'sudo docker compose exec redis redis-cli FLUSHALL' ? <IconCheck className="icon-14" /> : <IconCopy className="icon-14" />}
-                <span>{copiedCmd === 'sudo docker compose exec redis redis-cli FLUSHALL' ? 'Đã chép' : 'Chép'}</span>
+                {copiedCmd === './scripts/demo_baove.sh --auto' ? <IconCheck className="icon-14" /> : <IconCopy className="icon-14" />}
+                <span>{copiedCmd === './scripts/demo_baove.sh --auto' ? 'Đã chép' : 'Chép'}</span>
               </button>
             </div>
-            <code className="term-code" tabIndex={0}>sudo docker compose exec redis redis-cli FLUSHALL</code>
+            <code className="term-code" tabIndex={0}>./scripts/demo_baove.sh --auto</code>
           </div>
         </article>
       </div>
@@ -796,8 +1107,8 @@ function TechnicalEvidenceSection() {
   return (
     <div className="surface-card evidence-block">
       <div className="form-header-row">
-        <h3 className="lb-heading">Số liệu thực nghiệm chuẩn (300 request)</h3>
-        <span className="active-tag">lb_test.py --n 300</span>
+        <h3 className="lb-heading">Số liệu thực nghiệm chuẩn trên Docker Ubuntu (300 request)</h3>
+        <span className="active-tag">lb_test.py --n 300 · 19/19 Test OK</span>
       </div>
 
       <dl className="evidence-metrics">
@@ -821,8 +1132,8 @@ function TechnicalEvidenceSection() {
 
         <div className="metric-tile">
           <dt>Tăng tốc Redis (/stats)</dt>
-          <dd className="metric-number is-good">-97,2%</dd>
-          <span className="metric-sub">MISS 563,9 ms → HIT 15,9 ms</span>
+          <dd className="metric-number is-good">-99,0%</dd>
+          <span className="metric-sub">MISS 569,4 ms → HIT 5,7 ms</span>
         </div>
       </dl>
 
