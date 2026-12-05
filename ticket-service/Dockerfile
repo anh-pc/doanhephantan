@@ -13,4 +13,4 @@ COPY app.py .
 RUN useradd --system --uid 10001 appuser
 USER appuser
 EXPOSE 5000
-CMD ["gunicorn", "-b", "0.0.0.0:5000", "-w", "2", "--access-logfile", "-", "app:app"]
+CMD ["gunicorn", "-b", "0.0.0.0:5000", "-w", "2", "--threads", "4", "--timeout", "30", "--access-logfile", "-", "app:app"]

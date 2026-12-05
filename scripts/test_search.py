@@ -481,6 +481,11 @@ class TestTicketSearch(unittest.TestCase):
         self.assertEqual(s_bad_tier, 400)
 
     def test_demo_lab_endpoints(self):
+        s_h, b_h, _ = http_json("GET", "/api/tickets/health", {"detail": "1"})
+        self.assertEqual(s_h, 200)
+        self.assertTrue(b_h.get("pg_ok"))
+        self.assertTrue(b_h.get("redis_ok"))
+
         s_flush, b_flush, _ = http_json("POST", "/api/tickets/cache/flush", payload={})
         self.assertEqual(s_flush, 200)
         self.assertIn("tickets:stats", b_flush.get("cleared", []))

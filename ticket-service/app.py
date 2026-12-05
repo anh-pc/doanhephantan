@@ -16,7 +16,7 @@ import unicodedata
 
 import redis
 from flask import Flask, jsonify, request
-from psycopg2 import pool
+from psycopg2 import InterfaceError, OperationalError, pool
 from psycopg2.extras import RealDictCursor
 from werkzeug.exceptions import HTTPException
 
@@ -88,38 +88,77 @@ def db():
     return _pool
 
 
+def _reset_pool():
+    global _pool
+    old = _pool
+    _pool = None
+    if old is not None:
+        try:
+            old.closeall()
+        except Exception:
+            pass
+
+
 def query(sql, params=None, fetch=True, commit=False):
-    p = db()
-    conn = p.getconn()
-    try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute(sql, params)
-            rows = cur.fetchall() if fetch else None
-        if commit:
-            conn.commit()
-        else:
-            conn.rollback()
-        return rows
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        p.putconn(conn)
+    for attempt in range(2):
+        p = db()
+        conn = p.getconn()
+        broken = False
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute(sql, params)
+                rows = cur.fetchall() if fetch else None
+            if commit:
+                conn.commit()
+            else:
+                conn.rollback()
+            return rows
+        except (OperationalError, InterfaceError):
+            broken = True
+            if attempt == 0:
+                _reset_pool()
+                continue
+            raise
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                broken = True
+            raise
+        finally:
+            try:
+                p.putconn(conn, close=broken)
+            except Exception:
+                pass
 
 
 def run_tx(fn):
-    p = db()
-    conn = p.getconn()
-    try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            result = fn(cur)
-        conn.commit()
-        return result
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        p.putconn(conn)
+    for attempt in range(2):
+        p = db()
+        conn = p.getconn()
+        broken = False
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                result = fn(cur)
+            conn.commit()
+            return result
+        except (OperationalError, InterfaceError):
+            broken = True
+            if attempt == 0:
+                _reset_pool()
+                continue
+            raise
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                broken = True
+            raise
+        finally:
+            try:
+                p.putconn(conn, close=broken)
+            except Exception:
+                pass
 
 
 def build_default_tiers(category, price, qty):
@@ -336,6 +375,35 @@ def handle_unexpected_error(err):
 
 @app.get("/api/tickets/health")
 def health():
+    if request.args.get("detail") == "1":
+        t_pg = time.perf_counter()
+        pg_ok = True
+        try:
+            query("SELECT 1 AS ok")
+        except Exception:
+            pg_ok = False
+        pg_ms = round((time.perf_counter() - t_pg) * 1000, 1)
+
+        t_rd = time.perf_counter()
+        redis_ok = True
+        try:
+            _redis.ping()
+        except Exception:
+            redis_ok = False
+        redis_ms = round((time.perf_counter() - t_rd) * 1000, 1)
+
+        return (
+            jsonify(
+                status="ok" if pg_ok else "error",
+                served_by=HOSTNAME,
+                pg_ok=pg_ok,
+                pg_ms=pg_ms,
+                redis_ok=redis_ok,
+                redis_ms=redis_ms,
+                degraded_cache=(not redis_ok),
+            ),
+            200 if pg_ok else 503,
+        )
     return jsonify(status="ok", served_by=HOSTNAME)
 
 

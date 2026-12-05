@@ -338,16 +338,23 @@ function EventCard({
 }
 
 /* ===== BẢN ĐỒ TOPOLOGY SỐNG & KIỂM TRA SỨC KHOẺ CỤM (MÀN HÌNH KỸ THUẬT) ===== */
-function ClusterTopology({ activeDataNode }) {
+const REPLICA_COLORS = ['#0f766e', '#2563eb', '#7c3aed', '#0891b2', '#be123c'];
+
+function ClusterTopology({ activeDataNode, livePoll = false }) {
   const [probes, setProbes] = useState({
     gateway: { ok: null, ms: null },
     tickets: { ok: null, ms: null, by: '-' },
     users: { ok: null, ms: null, by: '-' },
+    redis: { ok: null, ms: null },
+    pg: { ok: null, ms: null },
   });
   const [discoveredReplicas, setDiscoveredReplicas] = useState([]);
   const [probing, setProbing] = useState(false);
+  const probingRef = useRef(false);
 
   const runHealthProbe = async () => {
+    if (probingRef.current) return;
+    probingRef.current = true;
     setProbing(true);
     const t0 = performance.now();
     let gwOk = false;
@@ -360,7 +367,7 @@ function ClusterTopology({ activeDataNode }) {
     const gwMs = Math.round(performance.now() - t0);
 
     const [rTk, rUs, ...whoamis] = await Promise.all([
-      api('/api/tickets/health'),
+      api('/api/tickets/health?detail=1'),
       api('/api/users/health'),
       ...Array.from({ length: 6 }, () => api('/api/tickets/whoami')),
     ]);
@@ -371,21 +378,35 @@ function ClusterTopology({ activeDataNode }) {
       if (w.ok && w.body?.served_by) repSet.add(w.body.served_by);
     }
 
+    const rdOk = rTk.ok && typeof rTk.body?.redis_ok === 'boolean' ? rTk.body.redis_ok : null;
+    const pgOk = rTk.ok && typeof rTk.body?.pg_ok === 'boolean' ? rTk.body.pg_ok : (rTk.ok ? true : null);
+
     setDiscoveredReplicas(Array.from(repSet).sort());
     setProbes({
       gateway: { ok: gwOk, ms: gwMs },
       tickets: { ok: rTk.ok, ms: rTk.ms, by: rTk.body?.served_by || '-' },
       users: { ok: rUs.ok, ms: rUs.ms, by: rUs.body?.served_by || '-' },
+      redis: { ok: rdOk, ms: rTk.body?.redis_ms ?? null },
+      pg: { ok: pgOk, ms: rTk.body?.pg_ms ?? null },
     });
     setProbing(false);
+    probingRef.current = false;
   };
 
   useEffect(() => {
     runHealthProbe();
   }, []);
 
-  const isRedisActive = activeDataNode === 'HIT';
-  const isPgActive = activeDataNode === 'MISS' || activeDataNode === 'BYPASS';
+  useEffect(() => {
+    if (!livePoll) return undefined;
+    const id = setInterval(() => {
+      runHealthProbe();
+    }, 2500);
+    return () => clearInterval(id);
+  }, [livePoll]);
+
+  const isRedisActive = activeDataNode === 'HIT' && probes.redis.ok !== false;
+  const isPgActive = activeDataNode === 'MISS' || activeDataNode === 'BYPASS' || probes.redis.ok === false;
 
   return (
     <div className="topology-card">
@@ -403,12 +424,17 @@ function ClusterTopology({ activeDataNode }) {
           </div>
         </div>
         <div className="topology-actions">
-          {activeDataNode && (
+          {probes.redis.ok === false ? (
+            <span className="live-route-badge inline-flex-icon is-pg">
+              <IconAlertTriangle className="icon-14" />
+              <span>Redis tạm dừng · Đang suy giảm êm sang PostgreSQL</span>
+            </span>
+          ) : activeDataNode ? (
             <span className={`live-route-badge inline-flex-icon ${isRedisActive ? 'is-redis' : 'is-pg'}`}>
               {isRedisActive ? <IconBolt className="icon-14" /> : <IconDatabase className="icon-14" />}
               <span>{isRedisActive ? 'Đọc gần nhất: Redis HIT' : 'Đọc gần nhất: PostgreSQL'}</span>
             </span>
-          )}
+          ) : null}
           <button
             type="button"
             className="btn-secondary btn-compact"
@@ -456,7 +482,7 @@ function ClusterTopology({ activeDataNode }) {
             </div>
             {probes.tickets.ms !== null && (
               <span className="topo-latency">
-                {probes.tickets.ok ? `OK · ${probes.tickets.ms} ms · Stateless Flask` : 'Ngừng phản hồi'}
+                {probes.tickets.ok ? `OK · ${probes.tickets.ms} ms · Gunicorn Multi-thread` : 'Ngừng phản hồi'}
               </span>
             )}
             {discoveredReplicas.length > 0 && (
@@ -492,25 +518,222 @@ function ClusterTopology({ activeDataNode }) {
 
         {/* Cột 3: Data Tier (Mạng data cô lập hoàn toàn) */}
         <div className="topo-stack">
-          <div className={`topo-node${isRedisActive ? ' is-active-redis' : ''}`}>
+          <div className={`topo-node${isRedisActive ? ' is-active-redis' : probes.redis.ok === false ? ' is-active-pg' : ''}`}>
             <div className="topo-node-top">
-              <span className="dot-indicator is-up" />
+              <span className={`dot-indicator ${probes.redis.ok === false ? 'is-warn' : 'is-up'}`} />
               <strong>Redis 7 Cache</strong>
               <span className="topo-port">:6379</span>
             </div>
-            <span className="topo-desc">Mạng data · TTL 30–60s · Cache-Aside</span>
+            <span className="topo-desc">
+              {probes.redis.ok === false
+                ? 'TẠM DỪNG · Suy giảm êm sang PostgreSQL'
+                : probes.redis.ms !== null
+                  ? `ONLINE · ${probes.redis.ms} ms · Cache-Aside`
+                  : 'Mạng data · TTL 30–60s · Cache-Aside'}
+            </span>
           </div>
 
           <div className={`topo-node${isPgActive ? ' is-active-pg' : ''}`}>
             <div className="topo-node-top">
-              <span className="dot-indicator is-up" />
+              <span className={`dot-indicator ${probes.pg.ok === false ? 'is-down' : 'is-up'}`} />
               <strong>PostgreSQL 16</strong>
               <span className="topo-port">:5432</span>
             </div>
-            <span className="topo-desc">Mạng data · tickets_db · users_db</span>
+            <span className="topo-desc">
+              {probes.pg.ok === false
+                ? 'Mất kết nối cơ sở dữ liệu'
+                : probes.pg.ms !== null
+                  ? `ONLINE · ${probes.pg.ms} ms · tickets_db · users_db`
+                  : 'Mạng data · tickets_db · users_db'}
+            </span>
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ===== MÀN HÌNH THEO DÕI ĐỘ ỔN ĐỊNH & LUỒNG TẢI THỜI GIAN THỰC (LIVE HEARTBEAT) ===== */
+function LiveStabilityMonitor({ isTabActive, running, onToggleRunning }) {
+  const [ticks, setTicks] = useState([]); // tối đa 60 mẫu gần nhất
+  const [replicaMap, setReplicaMap] = useState({}); // { [id]: { count, lastSeen, lastMs, colorIdx } }
+  const [totals, setTotals] = useState({ total: 0, ok: 0, errors: 0, retries: 0, sumMs: 0 });
+  const [nowTs, setNowTs] = useState(() => Date.now());
+  const inFlightRef = useRef(0);
+  const colorMapRef = useRef({});
+
+  useEffect(() => {
+    if (!isTabActive && running) {
+      onToggleRunning(false);
+    }
+  }, [isTabActive, running, onToggleRunning]);
+
+  useEffect(() => {
+    if (!running || !isTabActive) return undefined;
+    let active = true;
+
+    const sendTick = async () => {
+      if (!active || inFlightRef.current >= 2) return;
+      inFlightRef.current += 1;
+      const r = await api('/api/tickets/whoami');
+      inFlightRef.current -= 1;
+      if (!active) return;
+
+      const ts = Date.now();
+      setNowTs(ts);
+      const by = r.ok ? (r.body?.served_by || 'unknown') : 'ERROR';
+      const isRetry = r.ok && r.ms >= 450;
+
+      let cIdx = -1;
+      if (r.ok) {
+        if (colorMapRef.current[by] === undefined) {
+          colorMapRef.current[by] = Object.keys(colorMapRef.current).length % REPLICA_COLORS.length;
+        }
+        cIdx = colorMapRef.current[by];
+      }
+
+      setTicks(prev => [
+        ...prev.slice(-59),
+        { id: `${ts}-${Math.random()}`, ok: r.ok, by, ms: r.ms, isRetry, colorIdx: cIdx },
+      ]);
+
+      setTotals(prev => ({
+        total: prev.total + 1,
+        ok: prev.ok + (r.ok ? 1 : 0),
+        errors: prev.errors + (r.ok ? 0 : 1),
+        retries: prev.retries + (isRetry ? 1 : 0),
+        sumMs: prev.sumMs + r.ms,
+      }));
+
+      if (r.ok) {
+        setReplicaMap(prev => ({
+          ...prev,
+          [by]: {
+            count: (prev[by]?.count || 0) + 1,
+            lastSeen: ts,
+            lastMs: r.ms,
+            colorIdx: cIdx,
+          },
+        }));
+      }
+    };
+
+    sendTick();
+    const timer = setInterval(sendTick, 260);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [running, isTabActive]);
+
+  const handleReset = () => {
+    setTicks([]);
+    setReplicaMap({});
+    setTotals({ total: 0, ok: 0, errors: 0, retries: 0, sumMs: 0 });
+    colorMapRef.current = {};
+  };
+
+  const slaPct = totals.total > 0 ? ((totals.ok / totals.total) * 100).toFixed(1) : '100.0';
+  const avgMs = totals.total > 0 ? (totals.sumMs / totals.total).toFixed(1) : '0.0';
+  const replicaEntries = Object.entries(replicaMap).sort((a, b) => a[0].localeCompare(b[0]));
+  const totalReplicaHits = replicaEntries.reduce((s, [, info]) => s + info.count, 0) || 1;
+
+  return (
+    <div className="surface-card stability-monitor-card">
+      <div className="stability-head">
+        <div>
+          <h3 className="topology-title">Luồng tải thời gian thực &amp; Kiểm chứng độ ổn định (Live Heartbeat)</h3>
+          <p className="field-hint">
+            Mẹo demo ấn tượng: Bật <b>Luồng Tải Sống</b> rồi chạy <code>./scripts/kill-one.sh</code> hoặc <code>sudo docker compose stop redis</code> ở Terminal — Hội đồng sẽ thấy trực tiếp SLA giữ nguyên <b>100% (0 lỗi)</b>!
+          </p>
+        </div>
+
+        <div className="stability-controls">
+          <span className={`sla-badge ${totals.errors === 0 ? 'is-perfect' : 'is-degraded'}`}>
+            SLA: {slaPct}% · {totals.errors} lỗi / {totals.total} req
+            {totals.total > 0 ? ` · TB ${avgMs} ms` : ''}
+          </span>
+          <button
+            type="button"
+            className={running ? 'btn-danger btn-compact' : 'btn-primary btn-compact'}
+            onClick={() => onToggleRunning(!running)}
+          >
+            <IconActivity className="icon-14" />
+            <span>{running ? 'Tạm dừng luồng sống' : 'Bật Luồng Tải Sống (4 req/s)'}</span>
+          </button>
+          {totals.total > 0 && (
+            <button type="button" className="btn-secondary btn-compact" onClick={handleReset}>
+              Đặt lại
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* BIỂU ĐỒ NHỊP TIM 60 REQUEST GẦN NHẤT */}
+      <div className="heartbeat-wrap">
+        <div className="heartbeat-strip" role="img" aria-label="Biểu đồ nhịp tim 60 request gần nhất theo từng replica">
+          {ticks.length === 0 ? (
+            <div className="heartbeat-placeholder">
+              Bấm <b>Bật Luồng Tải Sống (4 req/s)</b> để xem các thanh tải luân phiên giữa 3 container theo thời gian thực.
+            </div>
+          ) : (
+            ticks.map(tk => {
+              const barColor = !tk.ok
+                ? '#dc2626'
+                : tk.isRetry
+                  ? '#d97706'
+                  : REPLICA_COLORS[tk.colorIdx % REPLICA_COLORS.length];
+              const heightPct = !tk.ok
+                ? 100
+                : Math.min(100, Math.max(20, Math.round((Math.log10(Math.max(1, tk.ms) + 1) / 3.1) * 100)));
+              return (
+                <span
+                  key={tk.id}
+                  className="hb-bar"
+                  style={{ height: `${heightPct}%`, backgroundColor: barColor }}
+                  title={`${tk.by} · ${tk.ok ? 'HTTP 200' : 'LỖI'} · ${tk.ms} ms${tk.isRetry ? ' (Nginx Failover Retry)' : ''}`}
+                />
+              );
+            })
+          )}
+        </div>
+        {totals.retries > 0 && (
+          <p className="hb-retry-note">
+            Phát hiện {totals.retries} nhịp vàng (≥450 ms): Nginx vừa tự chuyển tiếp Failover sang bản sao khoẻ mà người dùng vẫn nhận 200 OK!
+          </p>
+        )}
+      </div>
+
+      {/* THẺ SỨC KHOẺ TỪNG CONTAINER REPLICA THEO THỜI GIAN THỰC */}
+      {replicaEntries.length > 0 && (
+        <div className="live-replica-cards">
+          {replicaEntries.map(([repId, info]) => {
+            const isStale = running && (nowTs - info.lastSeen > 2800);
+            const pct = ((info.count / totalReplicaHits) * 100).toFixed(1);
+            const swatch = REPLICA_COLORS[info.colorIdx % REPLICA_COLORS.length];
+            return (
+              <div key={repId} className={`live-rep-card${isStale ? ' is-dead' : ''}`}>
+                <div className="live-rep-top">
+                  <span className="live-rep-name inline-flex-icon">
+                    <span className="rep-swatch" style={{ backgroundColor: isStale ? '#94a3b8' : swatch }} />
+                    <span className="mono-label">{repId}</span>
+                  </span>
+                  <span className={`live-rep-state ${isStale ? 'is-off' : 'is-on'}`}>
+                    {isStale ? 'ĐÃ DỪNG · Đã Failover' : '● ĐANG PHỤC VỤ'}
+                  </span>
+                </div>
+                <div className="live-rep-metrics">
+                  <span><b>{info.count}</b> req ({pct}%)</span>
+                  <span className="mono-num">Gần nhất: {info.lastMs} ms</span>
+                </div>
+                <div className="bar-track">
+                  <i style={{ width: `${pct}%`, backgroundColor: isStale ? '#94a3b8' : swatch }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -1569,6 +1792,7 @@ export default function App() {
   const [myBookings, setMyBookings] = useState([]);
 
   const [activeView, setActiveView] = useState('tickets'); // 'tickets' | 'my-bookings' | 'users' | 'staff' | 'lab'
+  const [liveMonitorOn, setLiveMonitorOn] = useState(false);
   const [ticketLayout, setTicketLayout] = useState('grid'); // 'grid' | 'table'
   const [userCount, setUserCount] = useState(null);
   const [staffCount, setStaffCount] = useState(null);
@@ -2951,7 +3175,16 @@ export default function App() {
           <section className="view-panel" aria-labelledby="lab-view-heading">
             <h2 id="lab-view-heading" className="sr-only">Giám sát hệ thống phân tán</h2>
 
-            <ClusterTopology activeDataNode={techState.tickets?.cache} />
+            <ClusterTopology
+              activeDataNode={techState.tickets?.cache}
+              livePoll={liveMonitorOn && activeView === 'lab'}
+            />
+
+            <LiveStabilityMonitor
+              isTabActive={activeView === 'lab'}
+              running={liveMonitorOn}
+              onToggleRunning={setLiveMonitorOn}
+            />
 
             <div className="surface-card">
               <LoadBalancer />
