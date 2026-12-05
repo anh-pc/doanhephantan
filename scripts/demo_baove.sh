@@ -15,20 +15,28 @@ set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
 MODE="step"
-case "${1:-}" in
-  --auto) MODE="auto" ;;
-  --menu) MODE="menu" ;;
-esac
+FORCE_BUILD=0
+for arg in "$@"; do
+  case "$arg" in
+    --auto)  MODE="auto" ;;
+    --menu)  MODE="menu" ;;
+    --build) FORCE_BUILD=1 ;;
+  esac
+done
+
+export DOCKER_BUILDKIT=0
+export COMPOSE_DOCKER_CLI_BUILD=0
 
 # Tự động chọn docker hoặc sudo docker để chạy mượt dù user có gõ sudo hay không
 if docker info >/dev/null 2>&1; then
   DOCKER_CMD=(docker)
+  dc() { DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker compose "$@"; }
 else
   DOCKER_CMD=(sudo docker)
+  dc() { sudo env DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker compose "$@"; }
 fi
 
 dk() { "${DOCKER_CMD[@]}" "$@"; }
-dc() { "${DOCKER_CMD[@]}" compose "$@"; }
 
 # Bảng màu ANSI
 BOLD="\033[1m"
@@ -173,7 +181,16 @@ part_1_architecture() {
     "Tách 2 mạng Docker (edge/data), mỗi dịch vụ sở hữu DB riêng (users_db / tickets_db); Gateway không thấy DB."
 
   step "1.1 Khởi động toàn bộ dịch vụ qua Docker Compose & chờ trạng thái healthy..."
-  dc up -d --build
+  IMG_CNT=$(dc images -q gateway frontend user-service ticket-service 2>/dev/null | sort -u | wc -l | tr -d ' ')
+  if [[ "$FORCE_BUILD" -eq 1 || "${IMG_CNT:-0}" -lt 4 ]]; then
+    if ! dc up -d --build; then
+      echo -e "${RED}  ✘ Lỗi build Docker! Nếu gặp lỗi TLS x509 (lệch giờ máy ảo VMware), hãy chạy:${RESET}"
+      echo -e "    ${YELLOW}sudo timedatectl set-ntp true && sudo systemctl restart systemd-timesyncd${RESET}"
+      exit 1
+    fi
+  else
+    dc up -d
+  fi
   for _ in $(seq 1 25); do
     if curl -fsS "${BASE_URL}/healthz" >/dev/null 2>&1 && \
        curl -fsS "${BASE_URL}/api/tickets/health" >/dev/null 2>&1 && \
