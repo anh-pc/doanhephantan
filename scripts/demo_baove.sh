@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# KỊCH BẢN DEMO BẢO VỆ ĐỒ ÁN MÔN HỆ PHÂN TÁN (PHIÊN BẢN ẤN TƯỢNG)
-# Microservices · API Gateway · Load Balancing · Redis Cache-Aside ·
-# Graceful Degradation · Chaos Failover · Ticket Search/Filter/Pagination
+# BẢN DEMO THỬ & KIỂM CHỨNG TOÀN BỘ HỆ THỐNG "BÁN VÉ GIÁ RẺ" (8 PHẦN TOÀN DIỆN)
+# Microservices · Nginx API Gateway · Stateless RBAC 3 vai trò · Đa hạng vé ·
+# Chống bán lố ACID (12 luồng đồng thời) · Redis Cache-Aside · Graceful Degradation ·
+# Scale ×3 Round-Robin · Chaos Failover · 18 Kiểm thử tự động
 #
 # Cách chạy trên Ubuntu:
 #   chmod +x scripts/*.sh
-#   ./scripts/demo_baove.sh          # Trình chiếu từng phần (Enter để đi tiếp)
-#   ./scripts/demo_baove.sh --auto   # Chạy tự động liền mạch toàn bộ 7 phần
-#   ./scripts/demo_baove.sh --menu   # Menu chọn nhanh từng phần (dùng khi thầy hỏi đáp!)
+#   ./scripts/demo_baove.sh          # Trình chiếu từng phần (Nhấn Enter đi tiếp)
+#   ./scripts/demo_baove.sh --auto   # Chạy tự động kiểm thử toàn bộ 8 phần
+#   ./scripts/demo_baove.sh --menu   # Menu chọn nhanh từng phần (dùng khi hỏi đáp)
 # ==============================================================================
 set -euo pipefail
 
@@ -18,6 +19,16 @@ case "${1:-}" in
   --auto) MODE="auto" ;;
   --menu) MODE="menu" ;;
 esac
+
+# Tự động chọn docker hoặc sudo docker để chạy mượt dù user có gõ sudo hay không
+if docker info >/dev/null 2>&1; then
+  DOCKER_CMD=(docker)
+else
+  DOCKER_CMD=(sudo docker)
+fi
+
+dk() { "${DOCKER_CMD[@]}" "$@"; }
+dc() { "${DOCKER_CMD[@]}" compose "$@"; }
 
 # Bảng màu ANSI
 BOLD="\033[1m"
@@ -43,7 +54,7 @@ cd "$PROJECT_DIR"
 # Đảm bảo nếu bị ngắt đột ngột giữa phần tắt Redis vẫn tự bật lại
 cleanup_on_interrupt() {
   echo -e "\n${YELLOW}⚠ Đang khôi phục dịch vụ nếu có container tạm dừng...${RESET}"
-  docker compose start redis >/dev/null 2>&1 || true
+  dc start redis >/dev/null 2>&1 || true
   exit 130
 }
 trap cleanup_on_interrupt INT TERM
@@ -59,12 +70,12 @@ print_hero() {
 ║  | |  | || | |___|  _ <| |_| |___) | |___|  _ <| |_| || | |___| |___ ___) |  ║
 ║  |_|  |_|___\____|_| \_\\___/|____/|_____|_| \_\\___/|___\____|_____|____/   ║
 ║                                                                              ║
-║         DEMO BẢO VỆ ĐỒ ÁN HỆ PHÂN TÁN — API GATEWAY · LB · REDIS · HA        ║
+║     BẢN DEMO THỬ TOÀN BỘ HỆ THỐNG "BÁN VÉ GIÁ RẺ" — NHÓM 09 (8 PHẦN)        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 EOF
   echo -e "${RESET}"
   echo -e "  ${BOLD}Gateway URL${RESET} : ${GREEN}${BASE_URL}${RESET}"
-  echo -e "  ${BOLD}Kiến trúc${RESET}   : Client → Nginx Gateway → Frontend / User(Node) / Ticket(Flask×N) → PG + Redis"
+  echo -e "  ${BOLD}Kiến trúc${RESET}   : Client → Nginx (:8080) → Frontend / User(Node) / Ticket(Flask×3) → PG16 + Redis7"
   echo -e "  ${BOLD}Chế độ chạy${RESET} : ${YELLOW}${MODE}${RESET} ${DIM}(hỗ trợ: mặc định | --auto | --menu)${RESET}"
   echo ""
 }
@@ -110,7 +121,7 @@ pause_next() {
   fi
 }
 
-# Gọi GET và in bảng đẹp mắt bằng Python chuẩn (không cần cài jq)
+# Gọi GET và in bảng gọn đẹp (kèm số hạng vé) bằng Python chuẩn
 api_table() {
   local label="$1"
   local url="$2"
@@ -133,18 +144,20 @@ with urllib.request.urlopen(url, timeout=10) as r:
         if not items:
             print("    (Danh sách rỗng — [] — đúng chuẩn HTTP 200)")
         elif isinstance(items[0], dict):
-            print("    ┌─────┬──────────────────────────────┬──────────────┬──────────────┬─────┐")
-            print("    │ ID  │ Sự kiện                      │ Danh mục     │ Giá (VNĐ)    │  SL │")
-            print("    ├─────┼──────────────────────────────┼──────────────┼──────────────┼─────┤")
+            print("    ┌─────┬──────────────────────────────┬────────────┬──────────────┬──────┬─────┐")
+            print("    │ ID  │ Sự kiện                      │ Danh mục   │ Giá từ (VNĐ) │ Hạng │  SL │")
+            print("    ├─────┼──────────────────────────────┼────────────┼──────────────┼──────┼─────┤")
             for it in items[:6]:
                 ev = str(it.get("event", ""))[:28]
-                cat = str(it.get("category", ""))[:12]
+                cat = str(it.get("category", ""))[:10]
                 price = f"{int(it.get('price', 0)):,}".replace(",", ".") + " đ"
+                tiers = it.get("tiers") or []
+                tier_txt = f"{len(tiers)} lv" if tiers else "-"
                 qty = str(it.get("quantity", 0))
-                print(f"    │ {str(it.get('id','')):<3} │ {ev:<28} │ {cat:<12} │ {price:>12} │ {qty:>3} │")
-            print("    └─────┴──────────────────────────────┴──────────────┴──────────────┴─────┘")
+                print(f"    │ {str(it.get('id','')):<3} │ {ev:<28} │ {cat:<10} │ {price:>12} │ {tier_txt:>4} │ {qty:>3} │")
+            print("    └─────┴──────────────────────────────┴────────────┴──────────────┴──────┴─────┘")
             if len(items) > 6:
-                print(f"    ... (+{len(items) - 6} vé nữa)")
+                print(f"    ... (+{len(items) - 6} sự kiện nữa)")
         else:
             print("    Danh mục:", ", ".join(str(x) for x in items))
     else:
@@ -153,84 +166,251 @@ PY
 }
 
 # ==============================================================================
-# PHẦN 1: KIẾN TRÚC MICROSERVICES, DATABASE-PER-SERVICE & CÁCH LY MẠNG
+# PHẦN 1: KIẾN TRÚC MICROSERVICES, DATABASE-PER-SERVICE & CÔ LẬP MẠNG
 # ==============================================================================
 part_1_architecture() {
-  section "1/7" "KIẾN TRÚC MICROSERVICES, DATABASE-PER-SERVICE & CÁCH LY MẠNG" \
-    "Hệ thống tách 2 mạng Docker (edge/data), mỗi service sở hữu 1 DB riêng; Gateway không thể chạm vào DB."
+  section "1/8" "KIẾN TRÚC MICROSERVICES, DATABASE-PER-SERVICE & CÔ LẬP MẠNG" \
+    "Tách 2 mạng Docker (edge/data), mỗi dịch vụ sở hữu DB riêng (users_db / tickets_db); Gateway không thấy DB."
 
-  step "1.1 Khởi động toàn bộ dịch vụ qua Docker Compose & đồng bộ schema..."
-  docker compose up -d --build
-  docker compose exec -T postgres psql -U postgres -d tickets_db -c \
-    "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS category VARCHAR(100) NOT NULL DEFAULT 'Khac';" >/dev/null
-
-  for _ in $(seq 1 20); do
-    if curl -fsS "${BASE_URL}/healthz" >/dev/null 2>&1; then break; fi
+  step "1.1 Khởi động toàn bộ dịch vụ qua Docker Compose & chờ trạng thái healthy..."
+  dc up -d --build
+  for _ in $(seq 1 25); do
+    if curl -fsS "${BASE_URL}/healthz" >/dev/null 2>&1 && \
+       curl -fsS "${BASE_URL}/api/tickets/health" >/dev/null 2>&1 && \
+       curl -fsS "${BASE_URL}/api/users/health" >/dev/null 2>&1; then
+      break
+    fi
     sleep 1
   done
+  # Kích hoạt ensure_schema() (tự khởi tạo bảng ticket_tiers + 31 sự kiện an toàn qua pg_advisory_xact_lock)
+  curl -fsS "${BASE_URL}/api/tickets" >/dev/null
+  dc ps
 
-  docker compose ps
-
-  step "1.2 Kiểm tra Health Check + Tracing Header (X-Request-ID, X-Upstream-Addr)..."
+  step "1.2 Kiểm tra Health Check + Header quan sát (X-Request-ID, X-Upstream-Addr)..."
   python3 - "${BASE_URL}" <<'PY'
-import json, sys, urllib.request
+import sys, urllib.request
 base = sys.argv[1]
 for path in ("/healthz", "/api/users/health", "/api/tickets/health"):
     with urllib.request.urlopen(base + path, timeout=5) as r:
-        body = r.read().decode("utf-8").strip()
         rid = (r.headers.get("X-Request-ID") or "-")[:16]
         up = r.headers.get("X-Upstream-Addr") or "gateway-local"
         print(f"    {path:<22} -> HTTP {r.status} | upstream={up:<18} | rid={rid}...")
 PY
-  ok "Tất cả dịch vụ healthy & Gateway gắn X-Request-ID cho mọi request"
+  ok "Tất cả dịch vụ healthy & Gateway gắn X-Request-ID / X-Upstream-Addr đầy đủ"
 
-  step "1.3 Chứng minh Database-per-Service (users_db tách biệt tickets_db)..."
-  docker compose exec -T postgres psql -U postgres -c "\l" | grep -E "users_db|tickets_db" || true
-  ok "Database-per-Service: users_db và tickets_db hoàn toàn tách biệt"
+  step "1.3 Chứng minh Database-per-Service (users_db [users, staff] tách biệt tickets_db [tickets, ticket_tiers])..."
+  dc exec -T postgres psql -U postgres -c "\l" | grep -E "users_db|tickets_db" || true
+  echo -e "    ${DIM}Bảng trong users_db  : $(dc exec -T postgres psql -U postgres -d users_db -tAc "SELECT string_agg(tablename, ', ') FROM pg_tables WHERE schemaname='public';")${RESET}"
+  echo -e "    ${DIM}Bảng trong tickets_db: $(dc exec -T postgres psql -U postgres -d tickets_db -tAc "SELECT string_agg(tablename, ', ') FROM pg_tables WHERE schemaname='public';")${RESET}"
+  ok "Database-per-Service: users_db và tickets_db hoàn toàn độc lập"
 
-  step "1.4 Chứng minh Cách ly mạng (Security): Gateway (mạng edge) KHÔNG thấy PostgreSQL/Redis (mạng data)..."
-  if docker compose exec -T gateway getent hosts postgres >/dev/null 2>&1; then
-    fail "Gateway phân giải được postgres (không đúng thiết kế cách ly mạng)"
+  step "1.4 Chứng minh Cô lập mạng (Security): Gateway (mạng edge) KHÔNG thể chạm PostgreSQL/Redis (mạng data)..."
+  if dc exec -T gateway getent hosts postgres >/dev/null 2>&1; then
+    fail "Gateway phân giải được postgres (sai thiết kế cô lập mạng)"
   else
-    echo -e "    ${DIM}gateway -> getent hosts postgres : Không phân giải được (đúng thiết kế!)${RESET}"
-    echo -e "    ${DIM}ticket-service -> getent hosts postgres :$(docker compose exec -T ticket-service getent hosts postgres | head -n1 | awk '{print " " $1 " (kết nối qua mạng data)"}')${RESET}"
+    echo -e "    ${DIM}gateway        -> getent hosts postgres : Không phân giải được (Bị cô lập đúng thiết kế!)${RESET}"
+    echo -e "    ${DIM}ticket-service -> getent hosts postgres :$(dc exec -T ticket-service getent hosts postgres | head -n1 | awk '{print " " $1 " (kết nối qua mạng data)"}')${RESET}"
     ok "Network Isolation chuẩn: Gateway bị cô lập hoàn toàn khỏi tầng dữ liệu"
   fi
 }
 
 # ==============================================================================
-# PHẦN 2: TÌM KIẾM VÉ, LỌC DANH MỤC PHÍA SERVER, PHÂN TRANG & BẢO MẬT
+# PHẦN 2: SÀN SỰ KIỆN ĐA HẠNG VÉ, TÌM KIẾM, LỌC DANH MỤC & PHÒNG THỦ SQLi/ILIKE
 # ==============================================================================
 part_2_search_security() {
-  section "2/7" "TÌM KIẾM, LỌC DANH MỤC PHÍA SERVER, PHÂN TRANG & BẢO MẬT" \
-    "Truy vấn tham số hoá chống SQLi, escape ILIKE (%, _, \\), tìm danh mục phía server, kẹp biên không 4xx."
+  section "2/8" "SÀN VÉ 31 SỰ KIỆN ĐA HẠNG, TÌM KIẾM, PHÂN TRANG & PHÒNG THỦ SQLi" \
+    "31 sự kiện chia 7 danh mục có nhiều hạng vé; tìm kiếm tham số hoá chống SQLi, escape ký tự ILIKE (%, _, \\)."
 
-  step "2.1 Tìm theo tên không phân biệt hoa/thường & bỏ khoảng trắng (AC1):"
+  step "2.1 Kiểm tra danh sách sự kiện kèm số hạng vé (GET /api/tickets):"
+  api_table "Danh sách sự kiện đa hạng" "${BASE_URL}/api/tickets"
+
+  step "2.2 Tìm theo tên không phân biệt hoa/thường & kết hợp danh mục:"
   api_table "Tìm q='  CONCERT  '" "${BASE_URL}/api/tickets?q=%20%20CONCERT%20%20"
-
-  step "2.2 Kết hợp từ khoá + danh mục chính xác (AC2 + AC3):"
   api_table "Lọc q='Hà Nội' & category='Âm nhạc'" "${BASE_URL}/api/tickets?q=H%C3%A0%20N%E1%BB%99i&category=%C3%82m%20nh%E1%BA%A1c"
+  api_table "Tìm danh mục phía server (?q=công)" "${BASE_URL}/api/tickets/categories?q=c%C3%B4ng&limit=20"
 
-  step "2.3 Tìm danh mục phía server (AC10 — hỗ trợ hàng trăm danh mục):"
-  api_table "GET /api/tickets/categories?q=công&limit=20" "${BASE_URL}/api/tickets/categories?q=c%C3%B4ng&limit=20"
-
-  step "2.4 Kiểm chứng Phòng thủ bảo mật & Xử lý biên (AC6, AC20, AC21):"
-  api_table "Escape ký tự đặc biệt q='%' (không khớp tất cả!)" "${BASE_URL}/api/tickets?q=%25"
+  step "2.3 Kiểm chứng phòng thủ SQL Injection, escape wildcard ILIKE & kẹp biên phân trang:"
+  api_table "Escape wildcard q='%' (không khớp tất cả!)" "${BASE_URL}/api/tickets?q=%25"
   api_table "Chống SQL Injection q=\"' OR 1=1 --\"" "${BASE_URL}/api/tickets?q=%27%20OR%201%3D1%20--"
-  api_table "Kẹp biên tự động page=999&page_size=2 (về trang cuối, HTTP 200)" "${BASE_URL}/api/tickets?page=999&page_size=2"
+  api_table "Kẹp biên phân trang page=999&page_size=4 (về trang cuối, HTTP 200)" "${BASE_URL}/api/tickets?page=999&page_size=4"
 
-  ok "Tìm kiếm, lọc danh mục, phân trang & bảo mật SQLi/ILIKE hoạt động chuẩn xác"
+  ok "Sàn sự kiện 31 vé đa hạng, tìm kiếm, phân trang & phòng thủ SQLi/ILIKE đạt chuẩn"
 }
 
 # ==============================================================================
-# PHẦN 3: REDIS CACHE-ASIDE (ĐO SPEEDUP + BIỂU ĐỒ) & CACHE INVALIDATION
+# PHẦN 3: XÁC THỰC STATELESS HMAC-SHA256 & PHÂN QUYỀN RBAC 3 VAI TRÒ
 # ==============================================================================
-part_3_redis_cache() {
-  section "3/7" "REDIS CACHE-ASIDE (TĂNG TỐC ~100×) & CACHE INVALIDATION" \
-    "Truy vấn nặng pg_sleep(0.5) được cache ở Redis; khi POST tạo vé mới thì lập tức vô hiệu hoá cache."
+part_3_rbac_auth() {
+  section "3/8" "XÁC THỰC STATELESS HMAC-SHA256 & PHÂN QUYỀN RBAC 3 VAI TRÒ" \
+    "User Service băm scrypt & ký token HMAC-SHA256; mọi replica Ticket Service kiểm quyền độc lập không dùng session RAM."
 
-  step "3.1 Xoá Redis rồi đo 30 request /api/tickets/stats (1 MISS từ DB vs 29 HIT từ Redis):"
-  docker compose exec -T redis redis-cli FLUSHALL >/dev/null
+  step "3.1 Kiểm chứng ma trận phân quyền Khách vãng lai / Khách hàng / Nhân viên / Admin & thu hồi tức thì..."
+  if python3 - "${BASE_URL}" <<'PY'
+import json, sys, time, urllib.error, urllib.request
+
+base = sys.argv[1]
+
+def req(method, path, payload=None, token=None):
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data else {}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    r = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=8) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", errors="replace")
+        try:
+            return e.code, json.loads(raw)
+        except Exception:
+            return e.code, {"raw": raw}
+
+# Đăng nhập 3 vai trò
+st_c, b_c = req("POST", "/api/users/auth/login", {"portal": "customer", "email": "quan.nguyen@vietticket.vn", "password": "khach123"})
+st_s, b_s = req("POST", "/api/users/auth/login", {"portal": "staff", "username": "nhanvien", "password": "nhanvien123"})
+st_a, b_a = req("POST", "/api/users/auth/login", {"portal": "staff", "username": "admin", "password": "admin123"})
+assert st_c == 200 and st_s == 200 and st_a == 200, f"Login failed: {st_c}/{st_s}/{st_a}"
+tok_c, tok_s, tok_a = b_c["token"], b_s["token"], b_a["token"]
+print(f"    1. Đăng nhập 3 vai trò (Khách / Nhân viên / Admin) -> HTTP 200 OK (Token HMAC-SHA256)")
+
+# Kiểm chứng chặn quyền trái phép
+s_guest_post, _ = req("POST", "/api/tickets", {"event": "Unauth", "price": 100000, "quantity": 1})
+s_cust_post, _ = req("POST", "/api/tickets", {"event": "CustBlock", "price": 100000, "quantity": 1}, token=tok_c)
+s_staff_users, _ = req("GET", "/api/users", token=tok_s)
+s_staff_admin, _ = req("GET", "/api/users/staff", token=tok_s)
+print(f"    2. Khách vãng lai POST /api/tickets   -> HTTP {s_guest_post} (chặn 401)")
+print(f"    3. Khách hàng POST /api/tickets       -> HTTP {s_cust_post} (chặn 403)")
+print(f"    4. Nhân viên GET /api/users           -> HTTP {s_staff_users} (được phép 200)")
+print(f"    5. Nhân viên GET /api/users/staff     -> HTTP {s_staff_admin} (chặn 403 — chỉ Admin)")
+assert s_guest_post == 401 and s_cust_post == 403 and s_staff_users == 200 and s_staff_admin == 403
+
+# Admin CRUD nhân viên tạm + chứng minh token bị thu hồi ngay khi xoá
+tmp_user = f"nvdemo{int(time.time()) % 100000}"
+s_add, b_add = req("POST", "/api/users/staff", {"username": tmp_user, "full_name": "Nhân Viên Demo Thử", "role": "staff", "password": "password123"}, token=tok_a)
+assert s_add == 201, f"Create staff failed: {s_add} {b_add}"
+st_id = b_add["staff"]["id"]
+try:
+    s_l2, b_l2 = req("POST", "/api/users/auth/login", {"portal": "staff", "username": tmp_user, "password": "password123"})
+    assert s_l2 == 200
+    tmp_tok = b_l2["token"]
+    s_del, _ = req("DELETE", f"/api/users/staff/{st_id}", token=tok_a)
+    assert s_del == 200
+    s_rev, _ = req("GET", "/api/users/auth/me", token=tmp_tok)
+    print(f"    6. Admin tạo/xoá nhân viên '{tmp_user}' -> token cũ gọi /auth/me bị thu hồi ngay: HTTP {s_rev}")
+    assert s_rev == 401
+finally:
+    req("DELETE", f"/api/users/staff/{st_id}", token=tok_a)
+PY
+  then
+    ok "Stateless HMAC-SHA256 & Ma trận phân quyền RBAC 3 vai trò chuẩn xác 100%"
+  else
+    fail "Kiểm chứng phân quyền RBAC chưa đạt"
+  fi
+}
+
+# ==============================================================================
+# PHẦN 4: ĐẶT VÉ ĐA HẠNG & CHỐNG BÁN LỐ TỒN KHO (12 LUỒNG ĐẶT ĐỒNG THỜI - ACID)
+# ==============================================================================
+part_4_multitier_concurrency() {
+  section "4/8" "ĐẶT VÉ ĐA HẠNG & CHỐNG BÁN LỐ TỒN KHO (12 LUỒNG ĐỒNG THỜI - ACID)" \
+    "12 khách bấm mua đồng thời 1 sự kiện chỉ còn đúng 3 vé VIP -> SELECT FOR UPDATE đảm bảo đúng 3 OK, 9 lỗi 409, 0 âm kho!"
+
+  step "4.1 Tạo sự kiện tạm (GA: 5 vé | VIP: CHỈ 3 vé) -> Bắn 12 luồng đặt VIP cùng một mili-giây..."
+  if python3 - "${BASE_URL}" <<'PY'
+import concurrent.futures, json, sys, time, urllib.error, urllib.request
+
+base = sys.argv[1]
+
+def req(method, path, payload=None, token=None):
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data else {}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    r = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=10) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", errors="replace")
+        try:
+            return e.code, json.loads(raw)
+        except Exception:
+            return e.code, {"raw": raw}
+
+_, b_a = req("POST", "/api/users/auth/login", {"portal": "staff", "username": "admin", "password": "admin123"})
+_, b_c = req("POST", "/api/users/auth/login", {"portal": "customer", "email": "quan.nguyen@vietticket.vn", "password": "khach123"})
+tok_a, tok_c = b_a["token"], b_c["token"]
+
+ev_name = f"ttier-demo-{int(time.time() * 1000)} Race Show"
+s_new, b_new = req(
+    "POST",
+    "/api/tickets",
+    {
+        "event": ev_name,
+        "price": 150000,
+        "quantity": 8,
+        "category": "Âm nhạc",
+        "tiers": [
+            {"name": "GA – Khu đứng", "price": 150000, "quantity": 5},
+            {"name": "VIP – Ghế ngồi", "price": 400000, "quantity": 3},
+        ],
+    },
+    token=tok_a,
+)
+assert s_new == 201, f"Seed race ticket failed: {s_new} {b_new}"
+tid = b_new["ticket"]["id"]
+vip_id = next(t["id"] for t in b_new["ticket"]["tiers"] if "VIP" in t["name"])
+
+try:
+    # Kiểm chứng bắt buộc chọn hạng vé
+    s_miss, _ = req("POST", f"/api/tickets/{tid}/book", {"quantity": 1}, token=tok_c)
+    assert s_miss == 400, f"Expected 400 without tier_id, got {s_miss}"
+    print(f"    1. Đặt vé không chọn tier_id -> bị chặn chuẩn: HTTP {s_miss}")
+
+    # 12 luồng cùng tranh 3 vé VIP
+    def try_book(_):
+        return req("POST", f"/api/tickets/{tid}/book", {"quantity": 1, "tier_id": vip_id}, token=tok_c)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+        results = list(ex.map(try_book, range(12)))
+
+    ok_codes = [b["booking"]["code"] for st, b in results if st == 200]
+    conflict_cnt = sum(1 for st, _ in results if st == 409)
+    other_cnt = sum(1 for st, _ in results if st not in (200, 409))
+
+    _, after = req("GET", f"/api/tickets/{tid}")
+    after_tiers = {t["name"]: t["quantity"] for t in after["ticket"]["tiers"]}
+    vip_left = after_tiers["VIP – Ghế ngồi"]
+    ga_left = after_tiers["GA – Khu đứng"]
+
+    print(f"    2. Kết quả 12 luồng đồng thời tranh 3 vé VIP:")
+    print(f"       - Thành công (200 OK)  : \033[1;32m{len(ok_codes)} vé\033[0m  (E-Ticket: {', '.join(ok_codes)})")
+    print(f"       - Từ chối (409 hết vé) : \033[1;33m{conflict_cnt} lượt\033[0m | Lỗi khác: {other_cnt}")
+    print(f"       - Tồn kho sau giao dịch: VIP = {vip_left} (không âm!) | GA = {ga_left} (nguyên vẹn) | Tổng = {after['ticket']['quantity']}")
+
+    assert len(ok_codes) == 3 and conflict_cnt == 9 and other_cnt == 0
+    assert vip_left == 0 and ga_left == 5 and after["ticket"]["quantity"] == 5
+finally:
+    req("DELETE", f"/api/tickets/{tid}", token=tok_a)
+    print(f"    3. Đã tự dọn sạch sự kiện tạm #{tid} khỏi PostgreSQL.")
+PY
+  then
+    ok "ACID Concurrency: 12 luồng tranh 3 vé VIP -> đúng 3 OK, 9 lỗi 409, tồn kho = 0 (không bán lố!)"
+  else
+    fail "Kiểm chứng đặt vé đa hạng đồng thời chưa đạt"
+  fi
+}
+
+# ==============================================================================
+# PHẦN 5: REDIS CACHE-ASIDE (ĐO SPEEDUP + BIỂU ĐỒ) & CACHE INVALIDATION
+# ==============================================================================
+part_5_redis_cache() {
+  section "5/8" "REDIS CACHE-ASIDE (TĂNG TỐC ~100×) & CACHE INVALIDATION" \
+    "Truy vấn nặng pg_sleep(0.5) được cache ở Redis; mọi thao tác ghi tự xoá khóa cache để không trả dữ liệu cũ."
+
+  step "5.1 Xoá Redis rồi đo 30 request /api/tickets/stats (1 MISS từ DB vs 29 HIT từ Redis):"
+  dc exec -T redis redis-cli FLUSHALL >/dev/null
   python3 - "${BASE_URL}" <<'PY'
 import json, statistics, sys, time, urllib.request
 url = sys.argv[1] + "/api/tickets/stats"
@@ -253,48 +433,52 @@ print(f"    HIT  (Redis)      │ \033[1;32m{bar_h:<40}\033[0m {h_avg:6.1f} ms (
 print(f"    ⚡ Hiệu quả tăng tốc: \033[1;32mnhanh hơn {speedup:.1f}×\033[0m nhờ Redis Cache-Aside!")
 PY
 
-  step "3.2 Chứng minh Cache Invalidation tức thời khi Admin thêm vé mới (AC15):"
-  docker compose exec -T redis redis-cli FLUSHALL >/dev/null
+  step "5.2 Chứng minh Cache Invalidation tức thời khi Admin thêm/xoá vé (Read-after-Write Consistency):"
+  dc exec -T redis redis-cli FLUSHALL >/dev/null
   H1=$(curl -fsSI "${BASE_URL}/api/tickets" | grep -i '^X-Cache:' | tr -d '\r')
   H2=$(curl -fsSI "${BASE_URL}/api/tickets" | grep -i '^X-Cache:' | tr -d '\r')
-  DEMO_EV="Su Kien Bao Ve $(date +%H%M%S)"
+  DEMO_EV="tcrud-demo-$(date +%H%M%S) Cache Check"
   ADMIN_TOK=$(curl -fsS -X POST "${BASE_URL}/api/users/auth/login" \
     -H "Content-Type: application/json" \
     -d '{"portal":"staff","username":"admin","password":"admin123"}' | \
     python3 -c "import json,sys; print(json.load(sys.stdin)['token'])")
-  curl -fsS -X POST "${BASE_URL}/api/tickets" \
+  TMP_ID=$(curl -fsS -X POST "${BASE_URL}/api/tickets" \
     -H "Content-Type: application/json" \
     -H "Authorization: Bearer ${ADMIN_TOK}" \
-    -d "{\"event\":\"${DEMO_EV}\",\"price\":350000,\"quantity\":25,\"category\":\"Hoi thao\"}" >/dev/null
+    -d "{\"event\":\"${DEMO_EV}\",\"price\":350000,\"quantity\":25,\"category\":\"Công nghệ\"}" | \
+    python3 -c "import json,sys; print(json.load(sys.stdin)['ticket']['id'])")
   H3=$(curl -fsSI "${BASE_URL}/api/tickets" | grep -i '^X-Cache:' | tr -d '\r')
   ENC_EV=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))" "$DEMO_EV")
   H4=$(curl -fsSI "${BASE_URL}/api/tickets?q=${ENC_EV}" | grep -i '^X-Cache:' | tr -d '\r')
+  # Tự xoá ngay vé tạm để không làm bẩn giao diện
+  curl -fsS -X DELETE "${BASE_URL}/api/tickets/${TMP_ID}" -H "Authorization: Bearer ${ADMIN_TOK}" >/dev/null
 
   echo "    1. GET /api/tickets (lần đầu)   -> ${H1}"
   echo "    2. GET /api/tickets (lần hai)   -> ${H2}"
-  echo "    3. POST /api/tickets ('${DEMO_EV}') -> tự xoá tickets:list & tickets:stats"
+  echo "    3. POST /api/tickets (#${TMP_ID}) -> tự xoá tickets:list & tickets:stats"
   echo "    4. GET /api/tickets (sau POST)  -> ${H3} (đọc lại DB, thấy ngay vé mới!)"
-  echo "    5. GET /api/tickets?q=...       -> ${H4} (lọc luôn bỏ qua cache, không lệch dữ liệu)"
+  echo "    5. GET /api/tickets?q=...       -> ${H4} (tìm kiếm luôn BYPASS, không lệch cache)"
+  echo "    6. DELETE /api/tickets/#${TMP_ID} -> đã dọn sạch vé tạm"
 
-  ok "Redis tăng tốc truy vấn nặng và Cache Invalidation hoạt động tức thời"
+  ok "Redis tăng tốc truy vấn nặng và Cache Invalidation tức thời (sạch dữ liệu tạm)"
 }
 
 # ==============================================================================
-# PHẦN 4: GRACEFUL DEGRADATION — TẮT HẲN REDIS NHƯNG HỆ THỐNG KHÔNG SẬP!
+# PHẦN 6: GRACEFUL DEGRADATION — TẮT HẲN REDIS NHƯNG HỆ THỐNG KHÔNG SẬP!
 # ==============================================================================
-part_4_graceful_degradation() {
-  section "4/7" "GRACEFUL DEGRADATION — TẮT HẲN REDIS NHƯNG HỆ THỐNG KHÔNG SẬP" \
-    "Khi tầng cache gặp sự cố, dịch vụ tự suy giảm êm về PostgreSQL (HTTP 200) và tự hồi phục khi Redis sống lại."
+part_6_graceful_degradation() {
+  section "6/8" "GRACEFUL DEGRADATION — TẮT HẲN REDIS NHƯNG HỆ THỐNG KHÔNG SẬP" \
+    "Khi tầng cache gặp sự cố, dịch vụ tự suy giảm êm về PostgreSQL (HTTP 200) và tự hồi phục HIT khi Redis sống lại."
 
-  step "4.1 Giả lập sự cố Redis: dừng đột ngột container redis..."
-  docker compose stop redis >/dev/null
+  step "6.1 Giả lập sự cố Redis: dừng đột ngột container redis..."
+  dc stop redis >/dev/null
 
-  step "4.2 Gọi API khi Redis đang CHẾT — hệ thống vẫn phục vụ HTTP 200:"
+  step "6.2 Gọi API khi Redis đang CHẾT — hệ thống vẫn phục vụ HTTP 200:"
   api_table "GET /api/tickets (Redis DOWN -> suy giảm êm)" "${BASE_URL}/api/tickets"
-  api_table "GET /api/tickets?q=mau (Redis DOWN -> vẫn lọc mượt)" "${BASE_URL}/api/tickets?q=mau"
+  api_table "GET /api/tickets?q=Concert (Redis DOWN -> vẫn tìm mượt)" "${BASE_URL}/api/tickets?q=Concert"
 
-  step "4.3 Khởi động lại Redis — tự hồi phục cache HIT mà KHÔNG cần restart ticket-service:"
-  docker compose start redis >/dev/null
+  step "6.3 Khởi động lại Redis — tự hồi phục cache HIT mà KHÔNG cần restart ticket-service:"
+  dc start redis >/dev/null
   sleep 2
   curl -fsS "${BASE_URL}/api/tickets" >/dev/null
   RECOVERED=$(curl -fsSI "${BASE_URL}/api/tickets" | grep -i '^X-Cache:' | tr -d '\r')
@@ -308,16 +492,18 @@ part_4_graceful_degradation() {
 }
 
 # ==============================================================================
-# PHẦN 5: SCALE NGANG ×3 & CÂN BẰNG TẢI NGINX (BIỂU ĐỒ TRỰC QUAN)
+# PHẦN 7: SCALE NGANG ×3, CÂN BẰNG TẢI ROUND-ROBIN & CHAOS FAILOVER
 # ==============================================================================
-part_5_scale_lb() {
-  section "5/7" "SCALE NGANG (3 REPLICA) & CÂN BẰNG TẢI NGINX ROUND-ROBIN" \
-    "Ticket Service stateless hoàn toàn -> nhân bản ×3, reload DNS Nginx và phân phối đều 300 request."
+part_7_scale_and_chaos() {
+  section "7/8" "SCALE NGANG (×3 REPLICA), ROUND-ROBIN & CHAOS FAILOVER (0% LỖI)" \
+    "Nhân bản ×3 Ticket Service -> chia đều 300 request; giết nóng 1 container giữa luồng tải đa luồng vẫn đạt 0% lỗi!"
 
-  step "5.1 Chạy ./scripts/scale.sh 3 (nhân bản 3 container + reload Nginx DNS):"
-  ./scripts/scale.sh 3
+  step "7.1 Nhân bản 3 container ticket-service & nạp nóng DNS Nginx:"
+  dc up -d --scale ticket-service=3 >/dev/null
+  dc exec -T gateway nginx -s reload
+  dc ps ticket-service
 
-  step "5.2 Bắn 300 request qua Nginx Gateway & vẽ biểu đồ phân phối theo replica:"
+  step "7.2 Bắn 300 request qua Nginx Gateway & vẽ biểu đồ phân phối Round-Robin:"
   python3 - "${BASE_URL}" <<'PY'
 import json, statistics, sys, time, urllib.request
 from collections import Counter
@@ -355,32 +541,25 @@ if len(served) < 3 or errors > 0:
     sys.exit(1)
 PY
   ok "Scale ×3 + Load Balancing chia tải đều ~33.3% cho 3 replica, 0% lỗi"
-}
 
-# ==============================================================================
-# PHẦN 6: CHAOS FAILOVER — GIẾT NÓNG 1 REPLICA NGAY GIỮA LUỒNG TẢI ĐA LUỒNG!
-# ==============================================================================
-part_6_chaos_ha() {
-  section "6/7" "CHAOS FAILOVER — GIẾT NÓNG 1 REPLICA GIỮA LÚC TẢI ĐANG CHẠY!" \
-    "200 request chạy song song 8 luồng; giết đột ngột 1 container giữa chừng -> Nginx retry trong suốt, 0% lỗi!"
-
-  step "6.1 Bắn 200 request đa luồng đồng thời giết nóng 1 container ticket-service sau 0.25s..."
-  python3 - "${BASE_URL}" <<'PY'
-import concurrent.futures, json, subprocess, sys, time, urllib.request
+  step "7.3 Chaos Failover: bắn 200 request đa luồng đồng thời giết nóng 1 container sau 0.25s..."
+  python3 - "${BASE_URL}" "${DOCKER_CMD[*]}" <<'PY'
+import concurrent.futures, json, shlex, subprocess, sys, time, urllib.request
 from collections import Counter
 
 url = sys.argv[1] + "/api/tickets/whoami"
+docker_cmd = shlex.split(sys.argv[2])
 N = 200
 killed_id = [None]
 
 def kill_midflight():
     time.sleep(0.25)
-    out = subprocess.check_output(["docker", "compose", "ps", "-q", "ticket-service"], text=True).strip().splitlines()
+    out = subprocess.check_output(docker_cmd + ["compose", "ps", "-q", "ticket-service"], text=True).strip().splitlines()
     if out:
         victim = out[0]
         killed_id[0] = victim[:12]
         print(f"    💥 [CHAOS] Đang giết đột ngột container {killed_id[0]} giữa luồng tải...")
-        subprocess.run(["docker", "kill", victim], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(docker_cmd + ["kill", victim], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 def hit(_):
     try:
@@ -404,45 +583,48 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=9) as ex:
 
 print(f"    Kết quả dưới sự cố: {N} request | Lỗi người dùng thấy: \033[1;32m{errors} ({errors/N:.1%})\033[0m")
 for k, v in sorted(served.items()):
-    tag = "  <-- bị giết giữa chừng!" if killed_id[0] and k.startswith(killed_id[0]) else "  (tiếp nhận toàn bộ tải còn lại)"
+    tag = "  <-- bị giết giữa chừng!" if killed_id[0] and k.startswith(killed_id[0]) else "  (tiếp nhận tải còn lại)"
     print(f"      - {k:<14}: {v:>3d} req{tag}")
 if errors > 0:
     sys.exit(1)
 PY
 
-  step "6.2 Trích log Nginx Gateway cho thấy cơ chế failover sang replica khoẻ mạnh:"
-  docker compose logs --tail=20 gateway | grep -iE "upstream|failed|timed out|refused" | tail -n 6 || \
-    echo -e "    ${DIM}(Nginx đã retry thành công trong nội bộ upstream)${RESET}"
-
-  step "6.3 Tự động khôi phục cụm về lại đủ 3 replica (Self-healing)..."
-  ./scripts/scale.sh 3 >/dev/null
-  docker compose ps ticket-service
-  ok "High Availability: Giết nóng 1 replica giữa luồng tải — 0% lỗi & tự khôi phục ×3"
+  step "7.4 Tự động khôi phục cụm về lại đủ 3 replica (Self-healing)..."
+  dc up -d --scale ticket-service=3 >/dev/null
+  dc exec -T gateway nginx -s reload
+  dc ps ticket-service
+  ok "Chaos Failover: Giết nóng 1 replica giữa luồng tải — 0% lỗi & tự khôi phục ×3"
 }
 
 # ==============================================================================
-# PHẦN 7: CHẠY TOÀN BỘ BỘ KIỂM THỬ TỰ ĐỘNG (17 TEST CASES) TRÊN CỤM 3 REPLICA
+# PHẦN 8: CHẠY TOÀN BỘ 18 BÀI KIỂM THỬ TỰ ĐỘNG & LÀM SẠCH SẴN SÀNG LÊN BỤC
 # ==============================================================================
-part_7_automated_tests() {
-  section "7/7" "KIỂM THỬ TỰ ĐỘNG (17 TEST CASES) & PHÂN QUYỀN RBAC / NHẤT QUÁN" \
-    "Chạy scripts/test_search.py trực tiếp trên cụm 3 replica + PostgreSQL 16 + Redis 7."
+part_8_automated_tests() {
+  section "8/8" "CHẠY TRỌN BỘ 18 KIỂM THỬ TỰ ĐỘNG & DỌN SẠCH SẴN SÀNG DEMO WEB" \
+    "Chạy scripts/test_search.py trực tiếp trên cụm 3 replica thật + PostgreSQL 16 + Redis 7 + User Service."
 
-  step "Chạy python3 scripts/test_search.py..."
+  step "8.1 Chạy python3 scripts/test_search.py (18 test cases)..."
   if BASE_URL="${BASE_URL}" python3 scripts/test_search.py; then
-    ok "Toàn bộ 17/17 test tự động PASS trên cụm 3 replica thật"
+    ok "Toàn bộ 18/18 bài kiểm thử tự động PASS trên cụm Docker 3 replica thật"
   else
-    fail "Có test tự động chưa đạt"
+    fail "Có bài kiểm thử tự động chưa đạt"
   fi
+
+  step "8.2 Dọn sạch mọi dữ liệu kiểm thử còn sót & làm trống Redis sẵn sàng lên bục..."
+  dc exec -T postgres psql -U postgres -d tickets_db -c \
+    "DELETE FROM tickets WHERE event LIKE 'tsearch-%' OR event LIKE 'ac15-%' OR event LIKE 'tcrud-%' OR event LIKE 'tbook-%' OR event LIKE 'ttier-%' OR category LIKE 'tsearch-%' OR category LIKE 'ac15-%';" >/dev/null
+  dc exec -T redis redis-cli FLUSHALL >/dev/null
+  ok "Hệ thống sạch 31 sự kiện chuẩn, 3 replica healthy, Redis trống sẵn sàng đo MISS → HIT"
 }
 
 # ==============================================================================
-# TỔNG KẾT & GỢI Ý DEMO GIAO DIỆN WEB
+# TỔNG KẾT & HƯỚNG DẪN CHỐT DEMO GIAO DIỆN WEB
 # ==============================================================================
 print_summary() {
   local elapsed=$(( $(date +%s) - START_EPOCH ))
   echo ""
   echo -e "${CYAN}╔══════════════════════════════════════════════════════════════════════════════╗${RESET}"
-  echo -e "${CYAN}║                         BẢNG TỔNG KẾT DEMO BẢO VỆ                            ║${RESET}"
+  echo -e "${CYAN}║                  BẢNG TỔNG KẾT DEMO THỬ TOÀN BỘ HỆ THỐNG                    ║${RESET}"
   echo -e "${CYAN}╚══════════════════════════════════════════════════════════════════════════════╝${RESET}"
   for line in "${SUMMARY_LINES[@]}"; do
     echo -e "  ${line}"
@@ -450,48 +632,52 @@ print_summary() {
   echo ""
   echo -e "  ${BOLD}Tổng kết:${RESET} ${GREEN}${PASS_COUNT} PASS${RESET} │ ${RED}${FAIL_COUNT} FAIL${RESET} │ Thời gian: ${YELLOW}${elapsed}s${RESET}"
   echo ""
-  echo -e "${BOLD}${CYAN}🌐 Kịch bản chốt 30 giây trên trình duyệt (${BASE_URL}):${RESET}"
-  echo -e "  1. ${BOLD}Tìm kiếm & lọc UX:${RESET} gõ ${YELLOW}mau${RESET} (debounce 300ms) → chọn danh mục ${YELLOW}Am nhac${RESET} → chỉ còn 1 vé."
-  echo -e "  2. ${BOLD}Edge case & hỗ trợ:${RESET} gõ ${YELLOW}%${RESET} (không khớp tất cả) → gõ ${YELLOW}zzz${RESET} → bấm ${YELLOW}Xoá bộ lọc${RESET}."
-  echo -e "  3. ${BOLD}Responsive & bàn phím:${RESET} nhấn F12 chọn chiều rộng ${YELLOW}360px${RESET} (xếp dọc, không cuộn ngang) & dùng Tab/↑/↓/Esc."
-  echo -e "  4. ${BOLD}Giám sát cân bằng tải:${RESET} kéo xuống khung dưới bấm ${YELLOW}Gửi 30 request${RESET} và ${YELLOW}Gọi truy vấn nặng${RESET}."
+  echo -e "${BOLD}${CYAN}🌐 Kịch bản Demo Giao diện Web trên Trình duyệt (${BASE_URL}):${RESET}"
+  echo -e "  1. ${BOLD}Trang chủ Flip.vn (Khách):${RESET} Lướt 7 khu danh mục (31 sự kiện, 9 ảnh thật) → chọn 1 sự kiện → bấm ${YELLOW}Đặt vé ngay${RESET}."
+  echo -e "  2. ${BOLD}Đặt vé đa hạng & QR:${RESET} Đăng nhập ${YELLOW}quan.nguyen@vietticket.vn / khach123${RESET} → chọn hạng ${YELLOW}VIP${RESET} → nhận E-Ticket QR."
+  echo -e "  3. ${BOLD}Phân quyền RBAC 3 vai trò:${RESET} Vào cổng Nội bộ thử ${YELLOW}nhanvien / nhanvien123${RESET} (ẩn tab Nhân viên) vs ${YELLOW}admin / admin123${RESET} (đủ quyền)."
+  echo -e "  4. ${BOLD}Sửa hạng vé & Cache Invalidation:${RESET} Admin sửa giá/hạng vé → lưu lại thấy cập nhật tức thì."
+  echo -e "  5. ${BOLD}Tab Hệ thống trực tiếp:${RESET} Bắn ${YELLOW}60 request${RESET} (33,3%) → bấm ${YELLOW}/stats${RESET} 2 lần (MISS→HIT) → chạy ${YELLOW}./scripts/kill-one.sh${RESET} vẫn 0 lỗi!"
   echo ""
 }
 
 # ==============================================================================
-# CHẾ ĐỘ MENU TƯƠNG TÁC (DÙNG KHI THẦY HỎI ĐÁP / MUỐN XEM LẠI 1 PHẦN BẤT KỲ)
+# CHẾ ĐỘ MENU TƯƠNG TÁC (DÙNG KHI HỎI ĐÁP VỚI GIẢNG VIÊN)
 # ==============================================================================
 run_menu() {
   print_hero
   while true; do
-    echo -e "${BOLD}${CYAN}Chọn kịch bản muốn chạy cho thầy xem:${RESET}"
-    echo "  1) Khởi động hệ thống, Database-per-Service & Cách ly mạng (edge/data)"
-    echo "  2) Tìm kiếm vé, lọc danh mục phía server, phân trang & chống SQLi/ILIKE"
-    echo "  3) Redis Cache-Aside (đo Speedup + biểu đồ) & Cache Invalidation"
-    echo "  4) Graceful Degradation — Tắt hẳn Redis nhưng hệ thống KHÔNG sập"
-    echo "  5) Scale ngang ×3 & Cân bằng tải Nginx (biểu đồ 300 request)"
-    echo "  6) Chaos Failover — Giết nóng 1 replica giữa luồng tải đa luồng (0% lỗi)"
-    echo "  7) Chạy toàn bộ 11 test tự động (scripts/test_search.py)"
-    echo "  a) Chạy TẤT CẢ (1 → 7)"
-    echo "  q) Thoát & in tổng kết"
+    echo -e "${BOLD}${CYAN}Chọn phần muốn chạy thử / biểu diễn cho Giảng viên:${RESET}"
+    echo "  1) Kiến trúc Microservices, Database-per-Service & Cô lập mạng (edge/data)"
+    echo "  2) Sàn vé 31 sự kiện đa hạng, Tìm kiếm, Lọc danh mục & Chống SQLi/ILIKE"
+    echo "  3) Xác thực Stateless HMAC-SHA256 & Phân quyền RBAC 3 vai trò (401/403/thu hồi)"
+    echo "  4) Đặt vé Đa hạng & Chống bán lố ACID (12 luồng đồng thời tranh 3 vé VIP)"
+    echo "  5) Redis Cache-Aside (đo Speedup + biểu đồ) & Cache Invalidation tức thời"
+    echo "  6) Graceful Degradation — Tắt hẳn Redis nhưng hệ thống vẫn trả HTTP 200"
+    echo "  7) Scale ngang ×3, Cân bằng tải Round-Robin & Chaos Failover (0% lỗi)"
+    echo "  8) Chạy trọn bộ 18 test tự động (scripts/test_search.py) & Làm sạch dữ liệu"
+    echo "  a) Chạy TẤT CẢ (1 → 8)"
+    echo "  q) Thoát & in bảng tổng kết"
     echo ""
-    read -r -p "$(echo -e "${YELLOW}Nhập lựa chọn [1-7/a/q]: ${RESET}")" choice
+    read -r -p "$(echo -e "${YELLOW}Nhập lựa chọn [1-8/a/q]: ${RESET}")" choice
     case "${choice,,}" in
       1) part_1_architecture ;;
       2) part_2_search_security ;;
-      3) part_3_redis_cache ;;
-      4) part_4_graceful_degradation ;;
-      5) part_5_scale_lb ;;
-      6) part_6_chaos_ha ;;
-      7) part_7_automated_tests ;;
+      3) part_3_rbac_auth ;;
+      4) part_4_multitier_concurrency ;;
+      5) part_5_redis_cache ;;
+      6) part_6_graceful_degradation ;;
+      7) part_7_scale_and_chaos ;;
+      8) part_8_automated_tests ;;
       a)
         part_1_architecture
         part_2_search_security
-        part_3_redis_cache
-        part_4_graceful_degradation
-        part_5_scale_lb
-        part_6_chaos_ha
-        part_7_automated_tests
+        part_3_rbac_auth
+        part_4_multitier_concurrency
+        part_5_redis_cache
+        part_6_graceful_degradation
+        part_7_scale_and_chaos
+        part_8_automated_tests
         print_summary
         ;;
       q)
@@ -513,13 +699,14 @@ if [[ "$MODE" == "menu" ]]; then
 fi
 
 print_hero
-part_1_architecture;        pause_next
-part_2_search_security;     pause_next
-part_3_redis_cache;         pause_next
-part_4_graceful_degradation; pause_next
-part_5_scale_lb;            pause_next
-part_6_chaos_ha;            pause_next
-part_7_automated_tests
+part_1_architecture;          pause_next
+part_2_search_security;       pause_next
+part_3_rbac_auth;             pause_next
+part_4_multitier_concurrency; pause_next
+part_5_redis_cache;           pause_next
+part_6_graceful_degradation;  pause_next
+part_7_scale_and_chaos;       pause_next
+part_8_automated_tests
 print_summary
 
 [[ "$FAIL_COUNT" -eq 0 ]]
