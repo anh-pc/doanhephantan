@@ -65,10 +65,11 @@ body {
 }
 
 .container {
-  max-width: 1220px;
+  width: 100%;
+  max-width: 1380px;
   margin: 0 auto;
-  padding-left: 20px;
-  padding-right: 20px;
+  padding-left: clamp(12px, 2vw, 24px);
+  padding-right: clamp(12px, 2vw, 24px);
 }
 
 .icon-14 {
@@ -130,10 +131,10 @@ body {
 
 .admin-header-inner {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
+  gap: 8px 14px;
   padding-top: 9px;
   padding-bottom: 9px;
 }
@@ -187,6 +188,9 @@ body {
   align-items: center;
   gap: 4px;
   padding: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+  flex-shrink: 1;
   background: var(--color-surface-subtle);
   border: 1px solid var(--color-divider);
   border-radius: 999px;
@@ -272,7 +276,7 @@ body {
 
 .ticket-bar-inner {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
@@ -282,10 +286,10 @@ body {
 
 .ticket-bar-filters {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  flex: 1;
+  flex: 1 1 280px;
   min-width: 0;
 }
 
@@ -406,9 +410,11 @@ body {
   padding: 9px 14px;
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 10px;
+  min-width: 0;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
@@ -675,12 +681,19 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  flex: 1;
-  min-width: 240px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.toolbar-left .search-field-wrap {
+  flex: 1 1 280px;
+  min-width: 200px;
+  max-width: 440px;
 }
 
 .toolbar-search {
-  max-width: 360px;
+  width: 100%;
+  max-width: 440px;
 }
 
 .surface-card {
@@ -705,12 +718,12 @@ body {
 .admin-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.45;
 }
 
 .admin-table th {
-  padding: 12px 16px;
+  padding: 10px 10px;
   text-align: left;
   font-size: 14px;
   font-weight: 700;
@@ -721,9 +734,24 @@ body {
 }
 
 .admin-table td {
-  padding: 12px 16px;
+  padding: 10px 10px;
   border-bottom: 1px solid var(--color-divider);
   vertical-align: middle;
+}
+
+.admin-table th:first-child,
+.admin-table td:first-child {
+  padding-left: 14px;
+}
+
+.admin-table th:last-child,
+.admin-table td:last-child {
+  padding-right: 14px;
+}
+
+.admin-table .btn-compact {
+  padding: 5px 9px;
+  min-height: 36px;
 }
 
 .admin-table tbody tr:last-child td {
@@ -742,6 +770,7 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .user-avatar {
@@ -761,16 +790,18 @@ body {
 }
 
 .entity-primary {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 
 .entity-secondary {
-  font-size: 15px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.4;
   color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 
 /* ===== ĐIỀU KHIỂN BIỂU MẪU & NÚT BẤM ===== */
@@ -1002,7 +1033,8 @@ code:focus-visible {
 .confirm-inline {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: nowrap;
 }
 
 /* ===== MÀN HÌNH 3: GIÁM SÁT HỆ PHÂN TÁN GỌN GÀNG, SẮC NÉT ===== */
@@ -1658,18 +1690,19 @@ code:focus-visible {
   z-index: 100;
   background: rgba(15, 23, 42, 0.55);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 16px;
+  padding: clamp(12px, 2.5vw, 24px);
   overflow-y: auto;
 }
 
 .modal-dialog {
   width: 100%;
-  max-width: 520px;
+  max-width: min(540px, 100%);
+  margin: auto;
   background: var(--color-surface);
   border-radius: 14px;
-  padding: 24px;
+  padding: clamp(16px, 2.5vw, 24px);
   box-shadow: 0 24px 48px rgba(15, 23, 42, 0.25);
 }
 
@@ -1718,6 +1751,7 @@ code:focus-visible {
 
 .modal-footer-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   padding-top: 6px;
@@ -1861,7 +1895,7 @@ code:focus-visible {
 .auth-stage {
   min-height: calc(100vh - 58px);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   padding: 24px 16px;
   background: radial-gradient(circle at 20% 15%, #4c0519 0%, #09090b 55%, #000000 100%);
@@ -1870,6 +1904,7 @@ code:focus-visible {
 .auth-center-wrap {
   width: 100%;
   max-width: 440px;
+  margin: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3551,6 +3586,19 @@ code:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
+}
+
+.booking-time-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .booking-tag-row {
@@ -3558,4 +3606,121 @@ code:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+/* ===== THÍCH ỨNG PHÓNG TO / THU NHỎ & CHIA ĐÔI MÀN HÌNH ===== */
+@media (max-width: 1140px) {
+  .admin-tabs {
+    order: 3;
+    width: 100%;
+    justify-content: flex-start;
+    border-radius: 12px;
+  }
+
+  .kpi-row,
+  .evidence-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .scenario-grid-2col {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 880px) {
+  .table-scroll {
+    overflow-x: visible;
+  }
+
+  .admin-table.responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .admin-table.responsive-table,
+  .admin-table.responsive-table tbody,
+  .admin-table.responsive-table tr,
+  .admin-table.responsive-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .admin-table.responsive-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+    background: var(--color-bg);
+  }
+
+  .admin-table.responsive-table tbody tr {
+    background: var(--color-surface);
+    border: 1px solid var(--color-divider);
+    border-radius: 10px;
+    padding: 4px 12px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .admin-table.responsive-table tbody tr:hover {
+    background: var(--color-surface);
+  }
+
+  .admin-table.responsive-table td,
+  .admin-table.responsive-table td:first-child,
+  .admin-table.responsive-table td:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 8px 0;
+    border-bottom: 1px dashed var(--color-divider);
+    text-align: right !important;
+  }
+
+  .admin-table.responsive-table td:last-child {
+    border-bottom: 0;
+    padding-top: 10px;
+  }
+
+  .admin-table.responsive-table td::before {
+    content: attr(data-label);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--color-text-muted);
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .admin-table.responsive-table .user-cell,
+  .admin-table.responsive-table .booking-event-cell {
+    text-align: right;
+    align-items: flex-end;
+  }
+
+  .admin-table.responsive-table .booking-buyer-meta {
+    align-items: flex-end;
+  }
+
+  .admin-table.responsive-table .booking-tag-row,
+  .admin-table.responsive-table .row-actions,
+  .admin-table.responsive-table .confirm-inline {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .admin-table.responsive-table .booking-time-cell {
+    flex-direction: row;
+    gap: 8px;
+  }
 }

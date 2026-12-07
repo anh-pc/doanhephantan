@@ -37,6 +37,16 @@ function formatDateTime(isoStr) {
   });
 }
 
+function formatDateParts(isoStr) {
+  if (!isoStr) return { time: '—', date: '' };
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return { time: '—', date: '' };
+  return {
+    time: d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+    date: d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+  };
+}
+
 function getInitial(name) {
   const s = String(name || '').trim();
   return s ? s[0].toUpperCase() : 'K';
@@ -430,7 +440,7 @@ export default function BookingsManager({
 
         {items.length > 0 && (
           <div className="table-scroll">
-            <table className="admin-table" aria-label="Bảng danh sách vé khách hàng đã đặt">
+            <table className="admin-table responsive-table" aria-label="Bảng danh sách vé khách hàng đã đặt">
               <thead>
                 <tr>
                   <th>Mã vé</th>
@@ -445,12 +455,13 @@ export default function BookingsManager({
               <tbody>
                 {items.map(b => {
                   const isConfirming = confirmDeleteId === b.id;
+                  const dt = formatDateParts(b.booked_at);
                   return (
                     <tr key={b.id || b.code}>
-                      <td className="mono-num">
+                      <td className="mono-num" data-label="Mã vé">
                         <strong className="eticket-badge-code">#{b.code}</strong>
                       </td>
-                      <td>
+                      <td data-label="Khách hàng">
                         <div className="user-cell">
                           <span className="user-avatar" aria-hidden="true">{getInitial(b.buyer)}</span>
                           <div className="booking-buyer-meta">
@@ -461,7 +472,7 @@ export default function BookingsManager({
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Sự kiện & Hạng vé">
                         <div className="booking-event-cell">
                           <span className="entity-primary">{b.event}</span>
                           <div className="booking-tag-row">
@@ -470,14 +481,19 @@ export default function BookingsManager({
                           </div>
                         </div>
                       </td>
-                      <td className="col-right">
+                      <td className="col-right" data-label="Số lượng">
                         <span className="stock-pill">{b.quantity} vé</span>
                       </td>
-                      <td className="col-right mono-num">
+                      <td className="col-right mono-num" data-label="Tổng tiền">
                         <b>{Number(b.total_price || 0).toLocaleString('vi-VN')} đ</b>
                       </td>
-                      <td className="mono-num">{formatDateTime(b.booked_at)}</td>
-                      <td className="col-right">
+                      <td data-label="Thời gian đặt">
+                        <div className="booking-time-cell">
+                          <span>{dt.time}</span>
+                          {dt.date && <span>{dt.date}</span>}
+                        </div>
+                      </td>
+                      <td className="col-right" data-label="Thao tác">
                         {isConfirming ? (
                           <div className="confirm-inline justify-end">
                             <button

@@ -1619,7 +1619,7 @@ function Users({ onTechInfo, onCountChange, onViewCustomerBookings }) {
 
         {filteredUsers.length > 0 && (
           <div className="table-scroll">
-            <table className="admin-table" aria-label="Bảng danh sách khách hàng">
+            <table className="admin-table responsive-table" aria-label="Bảng danh sách khách hàng">
               <thead>
                 <tr>
                   <th>Mã KH</th>
@@ -1635,15 +1635,15 @@ function Users({ onTechInfo, onCountChange, onViewCustomerBookings }) {
                   const isConfirming = confirmDeleteId === u.id;
                   return (
                     <tr key={u.id}>
-                      <td className="mono-num">#KH{String(u.id).padStart(3, '0')}</td>
-                      <td>
+                      <td className="mono-num" data-label="Mã KH">#KH{String(u.id).padStart(3, '0')}</td>
+                      <td data-label="Họ và tên">
                         <div className="user-cell">
                           <span className="user-avatar" aria-hidden="true">{getInitial(u.name)}</span>
                           <span className="entity-primary">{u.name}</span>
                         </div>
                       </td>
-                      <td className="entity-secondary">{u.email}</td>
-                      <td>
+                      <td className="entity-secondary" data-label="Email liên hệ">{u.email}</td>
+                      <td data-label="Tài khoản">
                         {u.has_account ? (
                           <span className="role-pill is-customer">
                             <IconCheck className="icon-14" />
@@ -1653,8 +1653,8 @@ function Users({ onTechInfo, onCountChange, onViewCustomerBookings }) {
                           <span className="crm-only-pill">Hồ sơ CRM</span>
                         )}
                       </td>
-                      <td className="mono-num">{formatShortDate(u.created_at)}</td>
-                      <td className="col-right">
+                      <td className="mono-num" data-label="Ngày đăng ký">{formatShortDate(u.created_at)}</td>
+                      <td className="col-right" data-label="Thao tác">
                         {isConfirming ? (
                           <div className="confirm-inline justify-end">
                             <button
@@ -3043,7 +3043,7 @@ export default function App() {
             {items.length > 0 && ticketLayout === 'table' && (
               <div className="surface-card table-card">
                 <div className="table-scroll">
-                  <table className="admin-table" aria-label="Bảng quản lý vé">
+                  <table className="admin-table responsive-table" aria-label="Bảng quản lý vé">
                     <thead>
                       <tr>
                         <th>Mã</th>
@@ -3060,14 +3060,14 @@ export default function App() {
                         const isConfirming = confirmDeleteTicketId === t.id;
                         return (
                           <tr key={t.id}>
-                            <td className="mono-num">#{t.id}</td>
-                            <td className="entity-primary">{t.event}</td>
-                            <td><span className="active-tag">{t.category || 'Khac'}</span></td>
-                            <td className="col-right mono-num"><b>{Number(t.price).toLocaleString('vi-VN')} đ</b></td>
-                            <td className="col-right">
+                            <td className="mono-num" data-label="Mã">#{t.id}</td>
+                            <td className="entity-primary" data-label="Sự kiện">{t.event}</td>
+                            <td data-label="Danh mục"><span className="active-tag">{t.category || 'Khac'}</span></td>
+                            <td className="col-right mono-num" data-label="Giá niêm yết"><b>{Number(t.price).toLocaleString('vi-VN')} đ</b></td>
+                            <td className="col-right" data-label="Tồn kho">
                               <span className={`stock-pill${qty <= 10 ? ' is-low' : ''}`}>{qty} vé</span>
                             </td>
-                            <td className="col-right">
+                            <td className="col-right" data-label="Thao tác">
                               {isConfirming ? (
                                 <div className="confirm-inline justify-end">
                                   <button

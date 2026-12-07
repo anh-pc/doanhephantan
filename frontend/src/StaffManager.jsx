@@ -313,7 +313,7 @@ export default function StaffManager({ api, currentAccount, onCountChange, onCur
 
         {filteredItems.length > 0 && (
           <div className="table-scroll">
-            <table className="admin-table" aria-label="Bảng danh sách nhân sự">
+            <table className="admin-table responsive-table" aria-label="Bảng danh sách nhân sự">
               <thead>
                 <tr>
                   <th>Mã NV</th>
@@ -330,8 +330,8 @@ export default function StaffManager({ api, currentAccount, onCountChange, onCur
                   const isConfirming = confirmDeleteId === s.id;
                   return (
                     <tr key={s.id}>
-                      <td className="mono-num">#NV{String(s.id).padStart(3, '0')}</td>
-                      <td>
+                      <td className="mono-num" data-label="Mã NV">#NV{String(s.id).padStart(3, '0')}</td>
+                      <td data-label="Họ và tên">
                         <div className="user-cell">
                           <span
                             className={`user-avatar${s.role === 'admin' ? ' is-admin-av' : ' is-staff-av'}`}
@@ -345,8 +345,8 @@ export default function StaffManager({ api, currentAccount, onCountChange, onCur
                           </div>
                         </div>
                       </td>
-                      <td><code className="username-code">@{s.username}</code></td>
-                      <td>
+                      <td data-label="Tài khoản"><code className="username-code">@{s.username}</code></td>
+                      <td data-label="Vai trò & Quyền">
                         {s.role === 'admin' ? (
                           <span className="role-pill is-admin">
                             <IconCrown className="icon-14" />
@@ -359,8 +359,8 @@ export default function StaffManager({ api, currentAccount, onCountChange, onCur
                           </span>
                         )}
                       </td>
-                      <td className="mono-num">{formatShortDate(s.created_at)}</td>
-                      <td className="col-right">
+                      <td className="mono-num" data-label="Ngày cấp">{formatShortDate(s.created_at)}</td>
+                      <td className="col-right" data-label="Thao tác">
                         {isConfirming ? (
                           <div className="confirm-inline justify-end">
                             <button
