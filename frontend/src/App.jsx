@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AuthPortal, BookingModal, ProfileModal, getRoleMeta, loadSavedSession, saveSession } from './AuthPortal.jsx';
+import BookingsManager from './BookingsManager.jsx';
 import StaffManager from './StaffManager.jsx';
 import {
   BrandLogoMark,
@@ -1376,7 +1377,7 @@ function TechnicalEvidenceSection() {
 }
 
 /* ===== MÀN HÌNH 2: QUẢN LÝ KHÁCH HÀNG (QUẢN LÝ NGƯỜI DÙNG CHUYÊN NGHIỆP) ===== */
-function Users({ onTechInfo, onCountChange }) {
+function Users({ onTechInfo, onCountChange, onViewCustomerBookings }) {
   const [items, setItems] = useState([]);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -1674,6 +1675,16 @@ function Users({ onTechInfo, onCountChange }) {
                           </div>
                         ) : (
                           <div className="row-actions justify-end">
+                            {onViewCustomerBookings && (
+                              <button
+                                type="button"
+                                className="btn-secondary btn-compact"
+                                onClick={() => onViewCustomerBookings(u)}
+                              >
+                                <IconTicket className="icon-14" />
+                                <span>Vé đặt</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="btn-secondary btn-compact"
@@ -1791,9 +1802,11 @@ export default function App() {
   const [pendingBookTicket, setPendingBookTicket] = useState(null);
   const [myBookings, setMyBookings] = useState([]);
 
-  const [activeView, setActiveView] = useState('tickets'); // 'tickets' | 'my-bookings' | 'users' | 'staff' | 'lab'
+  const [activeView, setActiveView] = useState('tickets'); // 'tickets' | 'bookings' | 'my-bookings' | 'users' | 'staff' | 'lab'
   const [liveMonitorOn, setLiveMonitorOn] = useState(false);
   const [ticketLayout, setTicketLayout] = useState('grid'); // 'grid' | 'table'
+  const [bookingCount, setBookingCount] = useState(null);
+  const [bookingFilterSeed, setBookingFilterSeed] = useState({ query: '', nonce: 0 });
   const [userCount, setUserCount] = useState(null);
   const [staffCount, setStaffCount] = useState(null);
   const [techState, setTechState] = useState({ tickets: null, users: null });
@@ -1889,6 +1902,7 @@ export default function App() {
     setApiToken('');
     saveSession(null);
     setSession(null);
+    setBookingCount(null);
     setUserCount(null);
     setStaffCount(null);
     setMyBookings([]);
@@ -1970,6 +1984,22 @@ export default function App() {
     })();
     return () => { active = false; };
   }, [reloadNonce]);
+
+  useEffect(() => {
+    if (!isCustomer || !session?.token) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    (async () => {
+      const r = await api('/api/tickets/bookings/mine', { signal: controller.signal });
+      if (active && !r.aborted && r.ok && Array.isArray(r.body.items)) {
+        setMyBookings(r.body.items);
+      }
+    })();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [isCustomer, session?.token, reloadNonce]);
 
   useEffect(() => {
     if (isStaffOrAdmin) return undefined;
@@ -2480,6 +2510,20 @@ export default function App() {
                 <IconBookmarkCheck />
                 <span>Vé đã đặt</span>
                 <span className="tab-pill">{myBookings.length}</span>
+              </button>
+            )}
+
+            {isStaffOrAdmin && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeView === 'bookings'}
+                className={`admin-tab${activeView === 'bookings' ? ' is-active' : ''}`}
+                onClick={() => setActiveView('bookings')}
+              >
+                <IconBookmarkCheck />
+                <span>Đơn đặt vé</span>
+                {bookingCount !== null && <span className="tab-pill">{bookingCount}</span>}
               </button>
             )}
 
@@ -3151,10 +3195,30 @@ export default function App() {
           </div>
         )}
 
+        {/* ===== MÀN HÌNH 1B: ĐƠN VÉ KHÁCH HÀNG ĐẶT (ADMIN & NHÂN VIÊN) ===== */}
+        {isStaffOrAdmin && (
+          <div hidden={activeView !== 'bookings'}>
+            <BookingsManager
+              api={api}
+              currentRole={role}
+              reloadTrigger={reloadNonce}
+              filterSeed={bookingFilterSeed}
+              onCountChange={setBookingCount}
+            />
+          </div>
+        )}
+
         {/* ===== MÀN HÌNH 2: QUẢN LÝ KHÁCH HÀNG (ADMIN & NHÂN VIÊN) ===== */}
         {isStaffOrAdmin && (
           <div hidden={activeView !== 'users'}>
-            <Users onTechInfo={handleTechInfo} onCountChange={setUserCount} />
+            <Users
+              onTechInfo={handleTechInfo}
+              onCountChange={setUserCount}
+              onViewCustomerBookings={user => {
+                setBookingFilterSeed({ query: user.email || user.name, nonce: Date.now() });
+                setActiveView('bookings');
+              }}
+            />
           </div>
         )}
 
@@ -3426,7 +3490,7 @@ export default function App() {
         api={api}
         onClose={() => setBookingTarget(null)}
         onBooked={booking => {
-          setMyBookings(prev => [booking, ...prev]);
+          setMyBookings(prev => [booking, ...prev.filter(b => b.code !== booking.code)]);
           setStoreBannerNotice(`Đặt vé thành công! Mã vé điện tử của bạn: #${booking.code}`);
           setReloadNonce(n => n + 1);
         }}

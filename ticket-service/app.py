@@ -65,6 +65,15 @@ EXTRA_EVENTS = [
     ("Show Thực cảnh Ký Ức Hội An - Ghế ngồi", 600000, 240, "Giải trí"),
 ]
 
+SAMPLE_BOOKING_CUSTOMERS = [
+    (1, "Nguyễn Minh Quân", "quan.nguyen@vietticket.vn", 2, "BV-001-84201"),
+    (2, "Trần Thu Thảo", "thuthao.tran@gmail.com", 3, "BV-002-84202"),
+    (3, "Lê Hoàng Nam", "hoangnam.le@outlook.com", 1, "BV-003-84203"),
+    (4, "Phạm Khánh Linh", "khanhlinh.pham@gmail.com", 2, "BV-004-84204"),
+    (5, "Võ Đức Trọng", "ductrong.vo@techcorp.vn", 4, "BV-005-84205"),
+    (6, "Đặng Ngọc Ánh", "ngocanh.dang@gmail.com", 2, "BV-006-84206"),
+]
+
 _pool = None
 _schema_ready = False
 _redis = redis.Redis.from_url(REDIS_URL, decode_responses=True,
@@ -182,43 +191,114 @@ def build_default_tiers(category, price, qty):
 def ensure_schema():
     def _migrate(cur):
         cur.execute("SELECT pg_advisory_xact_lock(424242)")
-        cur.execute("SELECT to_regclass('public.tickets') AS t, to_regclass('public.ticket_tiers') AS tt")
+        cur.execute(
+            "SELECT to_regclass('public.tickets') AS t, "
+            "to_regclass('public.ticket_tiers') AS tt, "
+            "to_regclass('public.ticket_bookings') AS tb"
+        )
         row = cur.fetchall()[0]
         if row["t"] is None:
             return False
-        if row["tt"] is not None:
-            return True
 
-        cur.execute(
-            "CREATE TABLE ticket_tiers ("
-            "id SERIAL PRIMARY KEY, "
-            "ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE, "
-            "name VARCHAR(50) NOT NULL, "
-            "price NUMERIC(12,2) NOT NULL CHECK (price >= 0), "
-            "quantity INTEGER NOT NULL CHECK (quantity >= 0), "
-            "sort_order INTEGER NOT NULL DEFAULT 0)"
-        )
-        cur.execute("CREATE INDEX idx_ticket_tiers_ticket ON ticket_tiers(ticket_id)")
-
-        for ev, pr, qt, cat in EXTRA_EVENTS:
+        if row["tt"] is None:
             cur.execute(
-                "INSERT INTO tickets (event, price, quantity, category) "
-                "SELECT %s, %s, %s, %s WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE event = %s)",
-                (ev, pr, qt, cat, ev),
+                "CREATE TABLE ticket_tiers ("
+                "id SERIAL PRIMARY KEY, "
+                "ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE, "
+                "name VARCHAR(50) NOT NULL, "
+                "price NUMERIC(12,2) NOT NULL CHECK (price >= 0), "
+                "quantity INTEGER NOT NULL CHECK (quantity >= 0), "
+                "sort_order INTEGER NOT NULL DEFAULT 0)"
             )
+            cur.execute("CREATE INDEX idx_ticket_tiers_ticket ON ticket_tiers(ticket_id)")
 
-        cur.execute(
-            "SELECT id, price, quantity, category FROM tickets WHERE category = ANY(%s)",
-            (list(TIER_TEMPLATES.keys()),),
-        )
-        seeded_tickets = cur.fetchall()
-        for t in seeded_tickets:
-            for t_name, t_price, t_qty, sort_idx in build_default_tiers(t["category"], t["price"], t["quantity"]):
+            for ev, pr, qt, cat in EXTRA_EVENTS:
                 cur.execute(
-                    "INSERT INTO ticket_tiers (ticket_id, name, price, quantity, sort_order) "
-                    "VALUES (%s, %s, %s, %s, %s)",
-                    (t["id"], t_name, t_price, t_qty, sort_idx),
+                    "INSERT INTO tickets (event, price, quantity, category) "
+                    "SELECT %s, %s, %s, %s WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE event = %s)",
+                    (ev, pr, qt, cat, ev),
                 )
+
+            cur.execute(
+                "SELECT id, price, quantity, category FROM tickets WHERE category = ANY(%s)",
+                (list(TIER_TEMPLATES.keys()),),
+            )
+            seeded_tickets = cur.fetchall()
+            for t in seeded_tickets:
+                for t_name, t_price, t_qty, sort_idx in build_default_tiers(t["category"], t["price"], t["quantity"]):
+                    cur.execute(
+                        "INSERT INTO ticket_tiers (ticket_id, name, price, quantity, sort_order) "
+                        "VALUES (%s, %s, %s, %s, %s)",
+                        (t["id"], t_name, t_price, t_qty, sort_idx),
+                    )
+
+        if row["tb"] is None:
+            cur.execute(
+                "CREATE TABLE ticket_bookings ("
+                "id SERIAL PRIMARY KEY, "
+                "code VARCHAR(40) NOT NULL UNIQUE, "
+                "ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE, "
+                "event VARCHAR(150) NOT NULL, "
+                "category VARCHAR(100) NOT NULL DEFAULT 'Khac', "
+                "tier_id INTEGER, "
+                "tier_name VARCHAR(50) NOT NULL DEFAULT '', "
+                "quantity INTEGER NOT NULL CHECK (quantity >= 1), "
+                "unit_price NUMERIC(12,2) NOT NULL CHECK (unit_price >= 0), "
+                "total_price NUMERIC(14,2) NOT NULL CHECK (total_price >= 0), "
+                "buyer_id INTEGER, "
+                "buyer_role VARCHAR(20) NOT NULL DEFAULT 'customer', "
+                "buyer_name VARCHAR(100) NOT NULL, "
+                "buyer_email VARCHAR(150) NOT NULL DEFAULT '', "
+                "booked_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+            )
+            cur.execute("CREATE INDEX idx_ticket_bookings_booked_at ON ticket_bookings(booked_at DESC)")
+            cur.execute("CREATE INDEX idx_ticket_bookings_buyer ON ticket_bookings(buyer_role, buyer_id)")
+
+            cur.execute(
+                "SELECT id, event, price, category FROM tickets "
+                "WHERE category = ANY(%s) ORDER BY id ASC LIMIT 6",
+                (list(TIER_TEMPLATES.keys()),),
+            )
+            sample_tickets = cur.fetchall()
+            for idx, (tk, cust) in enumerate(zip(sample_tickets, SAMPLE_BOOKING_CUSTOMERS)):
+                buyer_id, buyer_name, buyer_email, qty, code = cust
+                cur.execute(
+                    "SELECT id, name, price FROM ticket_tiers WHERE ticket_id=%s ORDER BY sort_order ASC, id ASC LIMIT 2",
+                    (tk["id"],),
+                )
+                tiers = cur.fetchall()
+                if tiers:
+                    chosen = tiers[idx % len(tiers)]
+                    tier_id = chosen["id"]
+                    tier_name = chosen["name"]
+                    unit_price = float(chosen["price"])
+                else:
+                    tier_id = None
+                    tier_name = ""
+                    unit_price = float(tk["price"])
+                total_price = round(unit_price * qty, 2)
+                cur.execute(
+                    "INSERT INTO ticket_bookings "
+                    "(code, ticket_id, event, category, tier_id, tier_name, quantity, unit_price, total_price, "
+                    "buyer_id, buyer_role, buyer_name, buyer_email, booked_at) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'customer', %s, %s, now() - (%s * interval '1 hour'))",
+                    (
+                        code,
+                        tk["id"],
+                        tk["event"],
+                        tk.get("category") or DEFAULT_CATEGORY,
+                        tier_id,
+                        tier_name,
+                        qty,
+                        unit_price,
+                        total_price,
+                        buyer_id,
+                        buyer_name,
+                        buyer_email,
+                        (idx + 1) * 5,
+                    ),
+                )
+
         return True
 
     return run_tx(_migrate)
@@ -302,6 +382,28 @@ def serialize(row):
         "quantity": row["quantity"],
         "category": row.get("category") or DEFAULT_CATEGORY,
         "created_at": row["created_at"].isoformat(),
+    }
+
+
+def serialize_booking(row):
+    booked_at = row.get("booked_at")
+    booked_iso = booked_at.isoformat() if hasattr(booked_at, "isoformat") else str(booked_at or "")
+    return {
+        "id": row["id"],
+        "code": row["code"],
+        "ticket_id": row["ticket_id"],
+        "event": row["event"],
+        "category": row.get("category") or DEFAULT_CATEGORY,
+        "tier_id": row.get("tier_id"),
+        "tier_name": row.get("tier_name") or "",
+        "quantity": int(row["quantity"]),
+        "unit_price": float(row["unit_price"]),
+        "total_price": float(row["total_price"]),
+        "buyer_id": row.get("buyer_id"),
+        "buyer_role": row.get("buyer_role") or "customer",
+        "buyer": row.get("buyer_name") or "",
+        "buyer_email": row.get("buyer_email") or "",
+        "booked_at": booked_iso,
     }
 
 
@@ -773,30 +875,137 @@ def book_ticket(ticket_id):
         updated = cur.fetchall()
         if not updated:
             raise _TxHttpError(409, "Số lượng vé tồn kho không đủ")
-        return updated[0], tier_row
+        ticket_row = updated[0]
+        unit_price = float(tier_row["price"]) if tier_row else float(ticket_row["price"])
+        total_price = round(unit_price * qty, 2)
+        rand_num = (int(time.time() * 1000) ^ int.from_bytes(os.urandom(2), "big")) % 100000
+        code = f"BV-{ticket_id:03d}-{rand_num:05d}"
+        raw_sub = claims.get("sub")
+        buyer_id = raw_sub if isinstance(raw_sub, int) and not isinstance(raw_sub, bool) else None
+        buyer_role = clean_text(claims.get("role") or "customer", 20) or "customer"
+        buyer_name = clean_text(claims.get("name") or "Khách hàng", MAX_TEXT_LEN) or "Khách hàng"
+        buyer_email = clean_text(claims.get("email") or claims.get("username") or "", 150)
+
+        cur.execute(
+            "INSERT INTO ticket_bookings "
+            "(code, ticket_id, event, category, tier_id, tier_name, quantity, unit_price, total_price, "
+            "buyer_id, buyer_role, buyer_name, buyer_email) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *",
+            (
+                code,
+                ticket_row["id"],
+                ticket_row["event"],
+                ticket_row.get("category") or DEFAULT_CATEGORY,
+                tier_row["id"] if tier_row else None,
+                tier_row["name"] if tier_row else "",
+                qty,
+                unit_price,
+                total_price,
+                buyer_id,
+                buyer_role,
+                buyer_name,
+                buyer_email,
+            ),
+        )
+        booking_row = cur.fetchall()[0]
+        return ticket_row, booking_row
 
     try:
-        row, tier_row = run_tx(_do_book)
+        row, booking_row = run_tx(_do_book)
     except _TxHttpError as err:
         return jsonify(error=err.message), err.status_code
 
     cache_delete("tickets:list", "tickets:stats")
-    unit_price = float(tier_row["price"]) if tier_row else float(row["price"])
-    booking = {
-        "code": f"BV-{ticket_id:03d}-{int(time.time() * 1000) % 100000:05d}",
-        "ticket_id": row["id"],
-        "event": row["event"],
-        "category": row.get("category") or DEFAULT_CATEGORY,
-        "tier_id": tier_row["id"] if tier_row else None,
-        "tier_name": tier_row["name"] if tier_row else "",
-        "quantity": qty,
-        "unit_price": unit_price,
-        "total_price": round(unit_price * qty, 2),
-        "buyer": claims.get("name") or "",
-        "booked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    }
+    booking = serialize_booking(booking_row)
     item = attach_tiers([serialize(row)])[0]
     return jsonify(ticket=item, booking=booking, served_by=HOSTNAME)
+
+
+@app.get("/api/tickets/bookings")
+def list_all_bookings():
+    """Danh sách toàn bộ vé khách hàng đã đặt (chỉ dành cho nhân viên và quản trị viên)."""
+    _maybe_ensure_schema()
+    _, auth_err = require_roles("admin", "staff")
+    if auth_err:
+        return auth_err
+
+    q = clean_text(request.args.get("q"), MAX_TEXT_LEN)
+    category = clean_text(request.args.get("category"), MAX_TEXT_LEN)
+    raw_tid = request.args.get("ticket_id")
+    limit = parse_bounded_int(request.args.get("limit"), 100, 1, 200)
+
+    clauses = []
+    params = []
+    if q:
+        pat = f"%{escape_like(q)}%"
+        clauses.append(
+            "(code ILIKE %s ESCAPE '\\' OR event ILIKE %s ESCAPE '\\' "
+            "OR buyer_name ILIKE %s ESCAPE '\\' OR buyer_email ILIKE %s ESCAPE '\\')"
+        )
+        params.extend([pat, pat, pat, pat])
+    if category:
+        clauses.append("category = %s")
+        params.append(category)
+    if raw_tid is not None and str(raw_tid).strip().isdigit() and int(str(raw_tid).strip()) > 0:
+        clauses.append("ticket_id = %s")
+        params.append(int(str(raw_tid).strip()))
+
+    where_sql = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+
+    sum_row = query(
+        "SELECT COUNT(*) AS total_orders, "
+        "COALESCE(SUM(quantity), 0) AS total_tickets_sold, "
+        "COALESCE(SUM(total_price), 0) AS total_revenue, "
+        "COUNT(DISTINCT COALESCE(NULLIF(LOWER(buyer_email), ''), LOWER(buyer_name))) AS unique_buyers "
+        "FROM ticket_bookings"
+    )[0]
+    count_row = query(f"SELECT COUNT(*) AS cnt FROM ticket_bookings{where_sql}", tuple(params) or None)[0]
+    rows = query(
+        f"SELECT * FROM ticket_bookings{where_sql} ORDER BY booked_at DESC, id DESC LIMIT %s",
+        tuple(params) + (limit,),
+    )
+    summary = {
+        "total_orders": int(sum_row["total_orders"]),
+        "total_tickets_sold": int(sum_row["total_tickets_sold"]),
+        "total_revenue": float(sum_row["total_revenue"]),
+        "unique_buyers": int(sum_row["unique_buyers"]),
+    }
+    return jsonify(
+        items=[serialize_booking(r) for r in rows],
+        total=int(count_row["cnt"]),
+        summary=summary,
+        served_by=HOSTNAME,
+    )
+
+
+@app.get("/api/tickets/bookings/mine")
+def list_my_bookings():
+    """Lịch sử vé điện tử của chính tài khoản đang đăng nhập."""
+    _maybe_ensure_schema()
+    claims, auth_err = require_roles("customer", "staff", "admin")
+    if auth_err:
+        return auth_err
+
+    role = clean_text(claims.get("role") or "customer", 20) or "customer"
+    raw_sub = claims.get("sub")
+    if isinstance(raw_sub, int) and not isinstance(raw_sub, bool):
+        rows = query(
+            "SELECT * FROM ticket_bookings WHERE buyer_role = %s AND buyer_id = %s "
+            "ORDER BY booked_at DESC, id DESC LIMIT %s",
+            (role, raw_sub, 100),
+        )
+    else:
+        buyer_name = clean_text(claims.get("name") or "", MAX_TEXT_LEN)
+        rows = query(
+            "SELECT * FROM ticket_bookings WHERE buyer_role = %s AND buyer_name = %s "
+            "ORDER BY booked_at DESC, id DESC LIMIT %s",
+            (role, buyer_name, 100),
+        )
+    return jsonify(
+        items=[serialize_booking(r) for r in rows],
+        total=len(rows),
+        served_by=HOSTNAME,
+    )
 
 
 @app.post("/api/tickets/cache/flush")

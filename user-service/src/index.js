@@ -230,7 +230,7 @@ app.post('/api/users/auth/login', async (req, res) => {
     }
     const passwordOk = await verifyPassword(password, storedHash || (await DUMMY_HASH));
     if (!account || !passwordOk) return res.status(401).json({ error: 'Sai tài khoản hoặc mật khẩu' });
-    const token = signToken({ sub: account.id, role: account.role, name: account.name });
+    const token = signToken({ sub: account.id, role: account.role, name: account.name, email: account.email || '', username: account.username || '' });
     return res.json({ token, account, served_by: HOSTNAME });
   } catch (e) {
     console.error(e);
@@ -254,7 +254,7 @@ app.post('/api/users/auth/register', async (req, res) => {
       [valid.name, valid.email, hash]
     );
     const account = { ...rows[0], role: 'customer' };
-    const token = signToken({ sub: account.id, role: 'customer', name: account.name });
+    const token = signToken({ sub: account.id, role: 'customer', name: account.name, email: account.email || '' });
     return res.status(201).json({ token, account, served_by: HOSTNAME });
   } catch (e) {
     if (e.code === '23505') return res.status(409).json({ error: 'Email này đã được đăng ký' });
@@ -299,7 +299,7 @@ app.put('/api/users/auth/me', requireAuth(), async (req, res) => {
       await pool.query(`UPDATE ${table} SET ${nameCol}=$1 WHERE id=$2`, [name, req.auth.sub]);
     }
     const account = await loadAccount(req.auth);
-    const token = signToken({ sub: account.id, role: account.role, name: account.name });
+    const token = signToken({ sub: account.id, role: account.role, name: account.name, email: account.email || '', username: account.username || '' });
     return res.json({ account, token, served_by: HOSTNAME });
   } catch (e) {
     console.error(e);

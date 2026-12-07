@@ -26,8 +26,11 @@ AUTH_SECRET = os.environ.get("AUTH_SECRET", "ban-ve-gia-re-demo-secret").encode(
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _mint_local_token(role="admin", sub=1, name="Test User"):
-    payload = json.dumps({"sub": sub, "role": role, "name": name, "exp": int(time.time()) + 3600}).encode("utf-8")
+def _mint_local_token(role="admin", sub=1, name="Test User", email=""):
+    claims = {"sub": sub, "role": role, "name": name, "exp": int(time.time()) + 3600}
+    if email:
+        claims["email"] = email
+    payload = json.dumps(claims).encode("utf-8")
     body_b64 = base64.urlsafe_b64encode(payload).rstrip(b"=").decode("ascii")
     sig_b64 = base64.urlsafe_b64encode(hmac.new(AUTH_SECRET, body_b64.encode("ascii"), hashlib.sha256).digest()).rstrip(b"=").decode("ascii")
     return f"{body_b64}.{sig_b64}"
@@ -506,6 +509,86 @@ class TestTicketSearch(unittest.TestCase):
         s_chk, b_chk, _ = http_json("GET", "/api/tickets", {"q": "drace-"})
         self.assertEqual(s_chk, 200)
         self.assertEqual(b_chk["total"], 0)
+
+    def test_staff_and_admin_can_view_customer_bookings(self):
+        # Chưa đăng nhập -> 401; Khách hàng xem toàn bộ đơn đặt vé -> 403
+        s_unauth, _, _ = http_json("GET", "/api/tickets/bookings")
+        self.assertEqual(s_unauth, 401)
+
+        cust_tok = _mint_local_token(
+            role="customer",
+            sub=88,
+            name="Khách Kiểm Thử",
+            email="khach88@vietticket.vn",
+        )
+        staff_tok = _mint_local_token(role="staff", sub=2, name="Nhân Viên A")
+
+        s_cust_forbid, _, _ = http_json("GET", "/api/tickets/bookings", token=cust_tok)
+        self.assertEqual(s_cust_forbid, 403)
+
+        # Tạo sự kiện tạm rồi cho khách hàng đặt 2 vé
+        tag = f"tbkview-{int(time.time() * 1000)}"
+        s_create, b_create, _ = http_json(
+            "POST",
+            "/api/tickets",
+            payload={"event": f"{tag} Concert", "price": 180000, "quantity": 10, "category": "Âm nhạc"},
+            token=self.admin_token,
+        )
+        self.assertEqual(s_create, 201)
+        tid = b_create["ticket"]["id"]
+        self.addCleanup(http_json, "DELETE", f"/api/tickets/{tid}", token=self.admin_token)
+
+        s_book, b_book, _ = http_json(
+            "POST",
+            f"/api/tickets/{tid}/book",
+            payload={"quantity": 2},
+            token=cust_tok,
+        )
+        self.assertEqual(s_book, 200)
+        booking_code = b_book["booking"]["code"]
+        self.assertEqual(b_book["booking"]["buyer_email"], "khach88@vietticket.vn")
+
+        # Khách hàng xem được vé của chính mình qua /api/tickets/bookings/mine
+        s_mine, b_mine, _ = http_json("GET", "/api/tickets/bookings/mine", token=cust_tok)
+        self.assertEqual(s_mine, 200)
+        self.assertTrue(any(b["code"] == booking_code for b in b_mine["items"]))
+
+        # Nhân viên (staff) xem được đơn vé khách hàng đặt
+        s_staff, b_staff, _ = http_json(
+            "GET",
+            "/api/tickets/bookings",
+            {"q": booking_code},
+            token=staff_tok,
+        )
+        self.assertEqual(s_staff, 200)
+        self.assertEqual(b_staff["total"], 1)
+        self.assertEqual(b_staff["items"][0]["buyer"], "Khách Kiểm Thử")
+        self.assertEqual(b_staff["items"][0]["buyer_email"], "khach88@vietticket.vn")
+        self.assertEqual(b_staff["items"][0]["quantity"], 2)
+        self.assertEqual(b_staff["items"][0]["total_price"], 360000.0)
+        self.assertGreaterEqual(b_staff["summary"]["total_orders"], 1)
+
+        # Quản trị viên (admin) cũng xem được đơn vé khách hàng đặt
+        s_admin, b_admin, _ = http_json(
+            "GET",
+            "/api/tickets/bookings",
+            {"q": booking_code},
+            token=self.admin_token,
+        )
+        self.assertEqual(s_admin, 200)
+        self.assertEqual(b_admin["total"], 1)
+        self.assertEqual(b_admin["items"][0]["code"], booking_code)
+
+        # Xoá sự kiện tạm -> cascade dọn sạch đơn đặt vé tạm
+        http_json("DELETE", f"/api/tickets/{tid}", token=self.admin_token)
+        s_after, b_after, _ = http_json(
+            "GET",
+            "/api/tickets/bookings",
+            {"q": booking_code},
+            token=self.admin_token,
+        )
+        self.assertEqual(s_after, 200)
+        self.assertEqual(b_after["total"], 0)
 
     def test_users_and_staff_rbac_if_available(self):
         try:
