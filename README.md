@@ -13,16 +13,30 @@ Client (:8080) ──► Nginx API Gateway (Round-Robin · Failover · X-Upstrea
 
 ---
 
-## Khởi chạy trên Ubuntu
+## Cài đặt & Khởi chạy trên Ubuntu
 
-### Bật nhanh hàng ngày *(~5 giây, không cần Internet)*
+### 1. Cài đặt môi trường & chạy lần đầu *(máy Ubuntu mới)*
+```bash
+sudo apt update && sudo apt install -y git curl python3 docker.io docker-compose-v2
+sudo systemctl enable --now docker
+sudo usermod -aG docker "$USER"
+newgrp docker
+
+git clone https://github.com/anh-pc/doanhephantan.git ~/Desktop/doanhephantan
+cd ~/Desktop/doanhephantan
+chmod +x scripts/*.sh
+sudo env DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker compose up -d --build --scale ticket-service=3
+sudo docker compose exec gateway nginx -s reload
+```
+Mở trình duyệt tại **`http://localhost:8080`**.
+
+### 2. Bật nhanh hàng ngày *(~5 giây, không cần Internet)*
 ```bash
 cd ~/Desktop/doanhephantan
 ./scripts/scale.sh 3
 ```
-Mở trình duyệt tại **`http://localhost:8080`**.
 
-### Kéo code mới & Build lại
+### 3. Kéo code mới & Build lại
 ```bash
 cd ~/Desktop/doanhephantan
 git pull origin main
@@ -31,7 +45,7 @@ sudo env DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker compose up -d --bui
 sudo docker compose exec gateway nginx -s reload
 ```
 
-### Tắt hệ thống
+### 4. Tắt hệ thống
 ```bash
 sudo docker compose down      # Dừng container, giữ nguyên dữ liệu
 sudo docker compose down -v   # Dừng và xoá sạch dữ liệu DB
