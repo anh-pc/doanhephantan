@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BẢN DEMO THỬ & KIỂM CHỨNG TOÀN BỘ HỆ THỐNG "BÁN VÉ GIÁ RẺ" (8 PHẦN TOÀN DIỆN)
-# Microservices · Nginx API Gateway · Stateless RBAC 3 vai trò · Đa hạng vé ·
-# Chống bán lố ACID (12 luồng đồng thời) · Redis Cache-Aside · Graceful Degradation ·
-# Scale ×3 Round-Robin · Chaos Failover · 18 Kiểm thử tự động
+# Microservices · Nginx API Gateway · Stateless RBAC 3 vai trò · 70 sự kiện Đa hạng vé ·
+# Quản lý Đơn đặt vé & Hoàn kho ACID · Chống bán lố (12 luồng đồng thời) ·
+# Redis Cache-Aside · Graceful Degradation · Scale ×3 · Chaos Failover · 20 Kiểm thử tự động
 #
 # Cách chạy trên Ubuntu:
 #   chmod +x scripts/*.sh
@@ -199,7 +199,7 @@ part_1_architecture() {
     fi
     sleep 1
   done
-  # Kích hoạt ensure_schema() (tự khởi tạo bảng ticket_tiers + 31 sự kiện an toàn qua pg_advisory_xact_lock)
+  # Kích hoạt ensure_schema() (tự khởi tạo ticket_tiers, ticket_bookings + 70 sự kiện qua pg_advisory_xact_lock)
   curl -fsS "${BASE_URL}/api/tickets" >/dev/null
   dc ps
 
@@ -215,7 +215,7 @@ for path in ("/healthz", "/api/users/health", "/api/tickets/health"):
 PY
   ok "Tất cả dịch vụ healthy & Gateway gắn X-Request-ID / X-Upstream-Addr đầy đủ"
 
-  step "1.3 Chứng minh Database-per-Service (users_db [users, staff] tách biệt tickets_db [tickets, ticket_tiers])..."
+  step "1.3 Chứng minh Database-per-Service (users_db [users, staff] tách biệt tickets_db [tickets, ticket_tiers, ticket_bookings])..."
   dc exec -T postgres psql -U postgres -c "\l" | grep -E "users_db|tickets_db" || true
   echo -e "    ${DIM}Bảng trong users_db  : $(dc exec -T postgres psql -U postgres -d users_db -tAc "SELECT string_agg(tablename, ', ') FROM pg_tables WHERE schemaname='public';")${RESET}"
   echo -e "    ${DIM}Bảng trong tickets_db: $(dc exec -T postgres psql -U postgres -d tickets_db -tAc "SELECT string_agg(tablename, ', ') FROM pg_tables WHERE schemaname='public';")${RESET}"
@@ -235,8 +235,8 @@ PY
 # PHẦN 2: SÀN SỰ KIỆN ĐA HẠNG VÉ, TÌM KIẾM, LỌC DANH MỤC & PHÒNG THỦ SQLi/ILIKE
 # ==============================================================================
 part_2_search_security() {
-  section "2/8" "SÀN VÉ 31 SỰ KIỆN ĐA HẠNG, TÌM KIẾM, PHÂN TRANG & PHÒNG THỦ SQLi" \
-    "31 sự kiện chia 7 danh mục có nhiều hạng vé; tìm kiếm tham số hoá chống SQLi, escape ký tự ILIKE (%, _, \\)."
+  section "2/8" "SÀN VÉ 70 SỰ KIỆN ĐA HẠNG (7×10), TÌM KIẾM, PHÂN TRANG & PHÒNG THỦ SQLi" \
+    "70 sự kiện chia đều 7 danh mục (210 hạng vé); tìm kiếm tham số hoá chống SQLi, escape ký tự ILIKE (%, _, \\)."
 
   step "2.1 Kiểm tra danh sách sự kiện kèm số hạng vé (GET /api/tickets):"
   api_table "Danh sách sự kiện đa hạng" "${BASE_URL}/api/tickets"
@@ -251,7 +251,7 @@ part_2_search_security() {
   api_table "Chống SQL Injection q=\"' OR 1=1 --\"" "${BASE_URL}/api/tickets?q=%27%20OR%201%3D1%20--"
   api_table "Kẹp biên phân trang page=999&page_size=4 (về trang cuối, HTTP 200)" "${BASE_URL}/api/tickets?page=999&page_size=4"
 
-  ok "Sàn sự kiện 31 vé đa hạng, tìm kiếm, phân trang & phòng thủ SQLi/ILIKE đạt chuẩn"
+  ok "Sàn sự kiện 70 vé đa hạng (7 danh mục × 10 vé), tìm kiếm, phân trang & phòng thủ SQLi/ILIKE đạt chuẩn"
 }
 
 # ==============================================================================
@@ -330,10 +330,10 @@ PY
 # PHẦN 4: ĐẶT VÉ ĐA HẠNG & CHỐNG BÁN LỐ TỒN KHO (12 LUỒNG ĐẶT ĐỒNG THỜI - ACID)
 # ==============================================================================
 part_4_multitier_concurrency() {
-  section "4/8" "ĐẶT VÉ ĐA HẠNG & CHỐNG BÁN LỐ TỒN KHO (12 LUỒNG ĐỒNG THỜI - ACID)" \
-    "12 khách bấm mua đồng thời 1 sự kiện chỉ còn đúng 3 vé VIP -> SELECT FOR UPDATE đảm bảo đúng 3 OK, 9 lỗi 409, 0 âm kho!"
+  section "4/8" "ĐẶT VÉ ĐA HẠNG ACID (12 LUỒNG) & QUẢN LÝ ĐƠN VÉ KHÁCH HÀNG (SỬA/XOÁ HOÀN KHO)" \
+    "12 luồng tranh 3 vé VIP -> đúng 3 OK, 9 lỗi 409; đồng thời chứng minh Nhân viên/Admin xem, sửa & xoá đơn vé tự hoàn kho ACID!"
 
-  step "4.1 Tạo sự kiện tạm (GA: 5 vé | VIP: CHỈ 3 vé) -> Bắn 12 luồng đặt VIP cùng một mili-giây..."
+  step "4.1 Tạo sự kiện tạm (GA: 5 vé | VIP: CHỈ 3 vé) -> Bắn 12 luồng VIP & kiểm chứng Sửa/Xoá đơn đặt vé hoàn kho..."
   if python3 - "${BASE_URL}" <<'PY'
 import concurrent.futures, json, sys, time, urllib.error, urllib.request
 
@@ -356,8 +356,9 @@ def req(method, path, payload=None, token=None):
             return e.code, {"raw": raw}
 
 _, b_a = req("POST", "/api/users/auth/login", {"portal": "staff", "username": "admin", "password": "admin123"})
+_, b_s = req("POST", "/api/users/auth/login", {"portal": "staff", "username": "nhanvien", "password": "nhanvien123"})
 _, b_c = req("POST", "/api/users/auth/login", {"portal": "customer", "email": "quan.nguyen@vietticket.vn", "password": "khach123"})
-tok_a, tok_c = b_a["token"], b_c["token"]
+tok_a, tok_s, tok_c = b_a["token"], b_s["token"], b_c["token"]
 
 ev_name = f"ttier-demo-{int(time.time() * 1000)} Race Show"
 s_new, b_new = req(
@@ -378,6 +379,7 @@ s_new, b_new = req(
 assert s_new == 201, f"Seed race ticket failed: {s_new} {b_new}"
 tid = b_new["ticket"]["id"]
 vip_id = next(t["id"] for t in b_new["ticket"]["tiers"] if "VIP" in t["name"])
+ga_id = next(t["id"] for t in b_new["ticket"]["tiers"] if "GA" in t["name"])
 
 try:
     # Kiểm chứng bắt buộc chọn hạng vé
@@ -408,12 +410,38 @@ try:
 
     assert len(ok_codes) == 3 and conflict_cnt == 9 and other_cnt == 0
     assert vip_left == 0 and ga_left == 5 and after["ticket"]["quantity"] == 5
+
+    # 3. Kiểm chứng Quản lý Đơn đặt vé (Khách bị chặn 403; Nhân viên xem/sửa; Admin xoá hoàn kho ACID)
+    s_bga, b_bga = req("POST", f"/api/tickets/{tid}/book", {"quantity": 1, "tier_id": ga_id}, token=tok_c)
+    assert s_bga == 200
+    bid = b_bga["booking"]["id"]
+    bcode = b_bga["booking"]["code"]
+    s_cust_list, _ = req("GET", "/api/tickets/bookings", token=tok_c)
+    s_staff_list, b_staff_list = req("GET", f"/api/tickets/bookings?q={bcode}", token=tok_s)
+    assert s_cust_list == 403 and s_staff_list == 200 and b_staff_list["total"] == 1
+
+    s_edit, b_edit = req("PUT", f"/api/tickets/bookings/{bid}", {"buyer_name": "Nguyễn Minh Quân (VIP)", "quantity": 3}, token=tok_s)
+    assert s_edit == 200 and b_edit["booking"]["quantity"] == 3
+    _, mid_tk = req("GET", f"/api/tickets/{tid}")
+    ga_mid = next(t["quantity"] for t in mid_tk["ticket"]["tiers"] if t["id"] == ga_id)
+    assert ga_mid == 2, f"Expected GA stock 2 after edit 1->3, got {ga_mid}"
+
+    s_del_b, b_del_b = req("DELETE", f"/api/tickets/bookings/{bid}", token=tok_a)
+    assert s_del_b == 200 and b_del_b["restored_quantity"] == 3
+    _, rest_tk = req("GET", f"/api/tickets/{tid}")
+    ga_rest = next(t["quantity"] for t in rest_tk["ticket"]["tiers"] if t["id"] == ga_id)
+    assert ga_rest == 5, f"Expected GA stock restored to 5, got {ga_rest}"
+
+    print(f"    3. Quản lý Đơn đặt vé (#{bcode}) & Đồng bộ tồn kho ACID:")
+    print(f"       - Khách gọi GET /bookings -> HTTP {s_cust_list} (chặn 403) | Nhân viên xem -> HTTP {s_staff_list}")
+    print(f"       - Nhân viên sửa SL 1 → 3 vé GA -> tồn kho GA tự giảm 5 → {ga_mid}")
+    print(f"       - Admin huỷ/xoá đơn vé        -> hoàn kho 100%, tồn kho GA phục hồi về {ga_rest}!")
 finally:
     req("DELETE", f"/api/tickets/{tid}", token=tok_a)
-    print(f"    3. Đã tự dọn sạch sự kiện tạm #{tid} khỏi PostgreSQL.")
+    print(f"    4. Đã tự dọn sạch sự kiện tạm #{tid} khỏi PostgreSQL.")
 PY
   then
-    ok "ACID Concurrency: 12 luồng tranh 3 vé VIP -> đúng 3 OK, 9 lỗi 409, tồn kho = 0 (không bán lố!)"
+    ok "ACID Concurrency (3 OK / 9 Conflict) + Sửa/Xoá đơn đặt vé tự động đồng bộ & hoàn kho 100%"
   else
     fail "Kiểm chứng đặt vé đa hạng đồng thời chưa đạt"
   fi
@@ -614,24 +642,24 @@ PY
 }
 
 # ==============================================================================
-# PHẦN 8: CHẠY TOÀN BỘ 18 BÀI KIỂM THỬ TỰ ĐỘNG & LÀM SẠCH SẴN SÀNG LÊN BỤC
+# PHẦN 8: CHẠY TOÀN BỘ 20 BÀI KIỂM THỬ TỰ ĐỘNG & LÀM SẠCH SẴN SÀNG LÊN BỤC
 # ==============================================================================
 part_8_automated_tests() {
-  section "8/8" "CHẠY TRỌN BỘ 18 KIỂM THỬ TỰ ĐỘNG & DỌN SẠCH SẴN SÀNG DEMO WEB" \
+  section "8/8" "CHẠY TRỌN BỘ 20 KIỂM THỬ TỰ ĐỘNG & DỌN SẠCH SẴN SÀNG DEMO WEB" \
     "Chạy scripts/test_search.py trực tiếp trên cụm 3 replica thật + PostgreSQL 16 + Redis 7 + User Service."
 
-  step "8.1 Chạy python3 scripts/test_search.py (18 test cases)..."
+  step "8.1 Chạy python3 scripts/test_search.py (20 test cases)..."
   if BASE_URL="${BASE_URL}" python3 scripts/test_search.py; then
-    ok "Toàn bộ 18/18 bài kiểm thử tự động PASS trên cụm Docker 3 replica thật"
+    ok "Toàn bộ 20/20 bài kiểm thử tự động PASS trên cụm Docker 3 replica thật"
   else
     fail "Có bài kiểm thử tự động chưa đạt"
   fi
 
   step "8.2 Dọn sạch mọi dữ liệu kiểm thử còn sót & làm trống Redis sẵn sàng lên bục..."
   dc exec -T postgres psql -U postgres -d tickets_db -c \
-    "DELETE FROM tickets WHERE event LIKE 'tsearch-%' OR event LIKE 'ac15-%' OR event LIKE 'tcrud-%' OR event LIKE 'tbook-%' OR event LIKE 'ttier-%' OR category LIKE 'tsearch-%' OR category LIKE 'ac15-%';" >/dev/null
+    "DELETE FROM tickets WHERE event LIKE 'tsearch-%' OR event LIKE 'ac15-%' OR event LIKE 'tcrud-%' OR event LIKE 'tbook-%' OR event LIKE 'ttier-%' OR event LIKE 'tbkview-%' OR event LIKE 'drace-%' OR category LIKE 'tsearch-%' OR category LIKE 'ac15-%';" >/dev/null
   dc exec -T redis redis-cli FLUSHALL >/dev/null
-  ok "Hệ thống sạch 31 sự kiện chuẩn, 3 replica healthy, Redis trống sẵn sàng đo MISS → HIT"
+  ok "Hệ thống sạch 70 sự kiện chuẩn (10/danh mục), 3 replica healthy, Redis trống sẵn sàng đo MISS → HIT"
 }
 
 # ==============================================================================
@@ -650,11 +678,11 @@ print_summary() {
   echo -e "  ${BOLD}Tổng kết:${RESET} ${GREEN}${PASS_COUNT} PASS${RESET} │ ${RED}${FAIL_COUNT} FAIL${RESET} │ Thời gian: ${YELLOW}${elapsed}s${RESET}"
   echo ""
   echo -e "${BOLD}${CYAN}🌐 Kịch bản Demo Giao diện Web trên Trình duyệt (${BASE_URL}):${RESET}"
-  echo -e "  1. ${BOLD}Trang chủ Flip.vn (Khách):${RESET} Lướt 7 khu danh mục (31 sự kiện, 9 ảnh thật) → chọn 1 sự kiện → bấm ${YELLOW}Đặt vé ngay${RESET}."
-  echo -e "  2. ${BOLD}Đặt vé đa hạng & QR:${RESET} Đăng nhập ${YELLOW}quan.nguyen@vietticket.vn / khach123${RESET} → chọn hạng ${YELLOW}VIP${RESET} → nhận E-Ticket QR."
-  echo -e "  3. ${BOLD}Phân quyền RBAC 3 vai trò:${RESET} Vào cổng Nội bộ thử ${YELLOW}nhanvien / nhanvien123${RESET} (ẩn tab Nhân viên) vs ${YELLOW}admin / admin123${RESET} (đủ quyền)."
-  echo -e "  4. ${BOLD}Sửa hạng vé & Cache Invalidation:${RESET} Admin sửa giá/hạng vé → lưu lại thấy cập nhật tức thì."
-  echo -e "  5. ${BOLD}Tab Hệ thống trực tiếp:${RESET} Bắn ${YELLOW}60 request${RESET} (33,3%) → bấm ${YELLOW}/stats${RESET} 2 lần (MISS→HIT) → chạy ${YELLOW}./scripts/kill-one.sh${RESET} vẫn 0 lỗi!"
+  echo -e "  1. ${BOLD}Trang chủ Flip.vn (Khách):${RESET} Lướt 7 khu danh mục (70 sự kiện — 10/mục, 9 ảnh thật) → bấm ${YELLOW}Đặt vé ngay${RESET}."
+  echo -e "  2. ${BOLD}Đặt vé đa hạng & QR:${RESET} Đăng nhập ${YELLOW}quan.nguyen@vietticket.vn / khach123${RESET} → chọn hạng ${YELLOW}VIP${RESET} → nhận E-Ticket QR (F5 vẫn còn)."
+  echo -e "  3. ${BOLD}Phân quyền RBAC & Đơn đặt vé:${RESET} Đăng nhập ${YELLOW}nhanvien / nhanvien123${RESET} (Đỗ Huy Phúc) hoặc ${YELLOW}baloc${RESET} (Trương Đức Bá Lộc) → vào tab ${YELLOW}Đơn đặt vé${RESET} xem QR, ${YELLOW}Sửa${RESET} & ${YELLOW}Xoá hoàn kho${RESET}; so sánh với ${YELLOW}admin / admin123${RESET} (có thêm tab Nhân viên)."
+  echo -e "  4. ${BOLD}Thí nghiệm 1-click Tab Hệ thống:${RESET} Bắn ${YELLOW}60 request${RESET} (33,3%) → ${YELLOW}Xoá Cache & Đo MISS → HIT${RESET} → chạy ${YELLOW}12 luồng tranh 3 vé VIP${RESET}."
+  echo -e "  5. ${BOLD}Cao trào Luồng Tải Sống (4 req/s):${RESET} Bật ${YELLOW}Bật Luồng Tải Sống${RESET} → chạy ${YELLOW}./scripts/kill-one.sh${RESET} & ${YELLOW}sudo docker compose stop redis${RESET} ở Terminal → thấy trực tiếp ${GREEN}SLA 100.0% · 0 lỗi${RESET}!"
   echo ""
 }
 
@@ -666,13 +694,13 @@ run_menu() {
   while true; do
     echo -e "${BOLD}${CYAN}Chọn phần muốn chạy thử / biểu diễn cho Giảng viên:${RESET}"
     echo "  1) Kiến trúc Microservices, Database-per-Service & Cô lập mạng (edge/data)"
-    echo "  2) Sàn vé 31 sự kiện đa hạng, Tìm kiếm, Lọc danh mục & Chống SQLi/ILIKE"
+    echo "  2) Sàn vé 70 sự kiện đa hạng (7×10), Tìm kiếm, Lọc danh mục & Chống SQLi/ILIKE"
     echo "  3) Xác thực Stateless HMAC-SHA256 & Phân quyền RBAC 3 vai trò (401/403/thu hồi)"
-    echo "  4) Đặt vé Đa hạng & Chống bán lố ACID (12 luồng đồng thời tranh 3 vé VIP)"
+    echo "  4) Đặt vé Đa hạng ACID (12 luồng tranh 3 vé VIP) + Sửa/Xoá đơn vé hoàn kho"
     echo "  5) Redis Cache-Aside (đo Speedup + biểu đồ) & Cache Invalidation tức thời"
     echo "  6) Graceful Degradation — Tắt hẳn Redis nhưng hệ thống vẫn trả HTTP 200"
     echo "  7) Scale ngang ×3, Cân bằng tải Round-Robin & Chaos Failover (0% lỗi)"
-    echo "  8) Chạy trọn bộ 18 test tự động (scripts/test_search.py) & Làm sạch dữ liệu"
+    echo "  8) Chạy trọn bộ 20 test tự động (scripts/test_search.py) & Làm sạch dữ liệu"
     echo "  a) Chạy TẤT CẢ (1 → 8)"
     echo "  q) Thoát & in bảng tổng kết"
     echo ""
