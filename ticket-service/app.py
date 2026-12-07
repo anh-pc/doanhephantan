@@ -63,6 +63,45 @@ EXTRA_EVENTS = [
     ("Workshop Làm Nến Thơm & Hoa Khô - TP.HCM", 260000, 20, "Workshop"),
     ("Vé VinWonders Nam Hội An - Trọn gói Ngày", 650000, 500, "Giải trí"),
     ("Show Thực cảnh Ký Ức Hội An - Ghế ngồi", 600000, 240, "Giải trí"),
+    ("Đêm nhạc Acoustic Trên Mây: Lululola Show - Đà Lạt", 520000, 110, "Âm nhạc"),
+    ("Live Concert Anh Trai Vượt Ngàn Chông Gai - TP.HCM", 1100000, 480, "Âm nhạc"),
+    ("Đêm nhạc Jazz & Saxophone Trịnh Công Sơn - Huế", 480000, 90, "Âm nhạc"),
+    ("RockStorm trở lại: Đêm Lửa Cảng - Sân Lạch Tray Hải Phòng", 390000, 350, "Âm nhạc"),
+    ("Hoà nhạc Acoustic Sunset By The Bay - Vịnh Hạ Long", 680000, 140, "Âm nhạc"),
+    ("À Ố Show - Xiếc Tre Nghệ thuật tại Nhà hát Thành phố TP.HCM", 700000, 130, "Sân khấu"),
+    ("Kịch tâm lý: Dế Mèn Phiêu Lưu Ký - Sân khấu IDECAF TP.HCM", 350000, 160, "Sân khấu"),
+    ("Vở Vũ kịch Khổng Tước - Nhà hát Hồ Gươm Hà Nội", 950000, 85, "Sân khấu"),
+    ("Đêm Cải lương Kinh điển: Tiếng Trống Mê Linh - TP.HCM", 280000, 150, "Sân khấu"),
+    ("Kịch Kinh dị Đêm Trăng Máu - Sân khấu Thế Giới Trẻ TP.HCM", 240000, 9, "Sân khấu"),
+    ("Show Tinh Hoa Bắc Bộ - Sân khấu Thực cảnh Mặt nước Hà Nội", 550000, 220, "Sân khấu"),
+    ("Giải chạy Trail Đà Lạt Ultra Marathon 2026 - Cự ly 42km", 890000, 320, "Thể thao"),
+    ("IRONMAN 70.3 Việt Nam - Ba môn Phối hợp Biển Đà Nẵng", 1450000, 180, "Thể thao"),
+    ("Chung kết VCS Liên Minh Huyền Thoại 2026 - Nhà thi đấu Phú Thọ TP.HCM", 290000, 400, "Thể thao"),
+    ("Đêm Võ thuật MMA Lion Championship 20 - Cung Quần Ngựa Hà Nội", 450000, 190, "Thể thao"),
+    ("Giải Bơi - Chạy Aquaman Vietnam 2026 - Bãi Dài Nha Trang", 650000, 250, "Thể thao"),
+    ("Vietnam Cyber Security & Zero-Trust Conference 2026 - Hà Nội", 420000, 210, "Công nghệ"),
+    ("Vietnam AI & Data Engineering Day 2026 - Đà Nẵng", 250000, 260, "Công nghệ"),
+    ("PyCon Vietnam 2026: Python, Backend & AI Agents - TP.HCM", 300000, 240, "Công nghệ"),
+    ("Diễn đàn FinTech & Open Banking Việt Nam 2026 - TP.HCM", 550000, 150, "Công nghệ"),
+    ("DevOps & Site Reliability Engineering Bootcamp - Hà Nội", 380000, 70, "Công nghệ"),
+    ("Triển lãm Đa giác quan Monet & Những Khu Vườn Nước - TP.HCM", 360000, 240, "Triển lãm"),
+    ("Vietnam Motor Show 2026 - Trung tâm SECC TP.HCM", 150000, 500, "Triển lãm"),
+    ("Triển lãm Nhiếp ảnh Di sản Cố đô - Đại Nội Huế", 120000, 180, "Triển lãm"),
+    ("Triển lãm Kiến trúc Xanh & Không gian Đương đại - Hà Nội", 160000, 210, "Triển lãm"),
+    ("Triển lãm Vũ trụ & Thiên văn Khám phá Ngân Hà - TP.HCM", 220000, 280, "Triển lãm"),
+    ("Triển lãm Gốm Cổ & Mỹ thuật Đông Dương - Bảo tàng Mỹ thuật Hà Nội", 110000, 160, "Triển lãm"),
+    ("Workshop Điều chế Nước hoa Cá nhân hoá - Quận 1 TP.HCM", 480000, 16, "Workshop"),
+    ("Workshop Cắm hoa Nghệ thuật Ikebana Nhật Bản - Hà Nội", 420000, 15, "Workshop"),
+    ("Workshop Làm Bánh Ngọt Pháp Croissant & Tart - TP.HCM", 370000, 12, "Workshop"),
+    ("Workshop Khắc dấu Cao su & In tranh Linocut - Đà Lạt", 290000, 20, "Workshop"),
+    ("Workshop Terrarium Khu vườn Thu nhỏ Trong Bình Thủy tinh - Hà Nội", 330000, 7, "Workshop"),
+    ("Workshop Chế tác Đồ da Thủ công Ví & Thắt lưng - Đà Nẵng", 450000, 18, "Workshop"),
+    ("Vé VinWonders & Safari Phú Quốc - Combo Khám phá Trọn ngày", 950000, 420, "Giải trí"),
+    ("Vé Cáp treo Hòn Thơm & Công viên Nước Aquatopia - Phú Quốc", 650000, 360, "Giải trí"),
+    ("Vé Thủy cung Lotte World Aquarium Hà Nội - Trọn gói", 320000, 300, "Giải trí"),
+    ("Du thuyền Ngắm Hoàng hôn & Ăn tối Trên Vịnh Hạ Long", 850000, 110, "Giải trí"),
+    ("Vé VinWonders Nha Trang - Cáp treo Vượt biển & Nhạc nước", 800000, 380, "Giải trí"),
+    ("Tour Khám phá Chợ nổi Cái Răng & Miệt vườn Sông nước - Cần Thơ", 290000, 95, "Giải trí"),
 ]
 
 SAMPLE_BOOKING_CUSTOMERS = [
@@ -194,11 +233,14 @@ def ensure_schema():
         cur.execute(
             "SELECT to_regclass('public.tickets') AS t, "
             "to_regclass('public.ticket_tiers') AS tt, "
-            "to_regclass('public.ticket_bookings') AS tb"
+            "to_regclass('public.ticket_bookings') AS tb, "
+            "to_regclass('public.ticket_seed_v2') AS sv2"
         )
         row = cur.fetchall()[0]
         if row["t"] is None:
-            return False
+            return False, False
+
+        did_seed = False
 
         if row["tt"] is None:
             cur.execute(
@@ -212,6 +254,9 @@ def ensure_schema():
             )
             cur.execute("CREATE INDEX idx_ticket_tiers_ticket ON ticket_tiers(ticket_id)")
 
+        if row["sv2"] is None:
+            did_seed = True
+            cur.execute("CREATE TABLE ticket_seed_v2 (applied_at TIMESTAMPTZ PRIMARY KEY DEFAULT now())")
             for ev, pr, qt, cat in EXTRA_EVENTS:
                 cur.execute(
                     "INSERT INTO tickets (event, price, quantity, category) "
@@ -220,7 +265,9 @@ def ensure_schema():
                 )
 
             cur.execute(
-                "SELECT id, price, quantity, category FROM tickets WHERE category = ANY(%s)",
+                "SELECT t.id, t.price, t.quantity, t.category FROM tickets t "
+                "WHERE t.category = ANY(%s) "
+                "AND NOT EXISTS (SELECT 1 FROM ticket_tiers tt WHERE tt.ticket_id = t.id)",
                 (list(TIER_TEMPLATES.keys()),),
             )
             seeded_tickets = cur.fetchall()
@@ -299,9 +346,12 @@ def ensure_schema():
                     ),
                 )
 
-        return True
+        return True, did_seed
 
-    return run_tx(_migrate)
+    ok, did_seed = run_tx(_migrate)
+    if did_seed:
+        cache_delete("tickets:list", "tickets:stats")
+    return ok
 
 
 def _maybe_ensure_schema():

@@ -126,11 +126,32 @@ function getInitial(name) {
 
 function extractCity(eventName) {
   const s = String(eventName || '').toLowerCase();
-  if (s.includes('tp.hcm') || s.includes('sài gòn') || s.includes('bến thành') || s.includes('hồ xuân hương') || s.includes('lan anh') || s.includes('hoà bình') || s.includes('nguyễn huệ')) {
+  if (s.includes('tp.hcm') || s.includes('sài gòn') || s.includes('bến thành') || s.includes('hồ xuân hương') || s.includes('lan anh') || s.includes('hoà bình') || s.includes('nguyễn huệ') || s.includes('phú thọ') || s.includes('secc') || s.includes('idecaf') || s.includes('quận 1')) {
     return 'TP. Hồ Chí Minh';
   }
-  if (s.includes('hà nội') || s.includes('bát tràng') || s.includes('thăng long')) {
+  if (s.includes('hà nội') || s.includes('bát tràng') || s.includes('thăng long') || s.includes('hồ gươm') || s.includes('quần ngựa')) {
     return 'Hà Nội';
+  }
+  if (s.includes('đà lạt')) {
+    return 'Đà Lạt';
+  }
+  if (s.includes('phú quốc')) {
+    return 'Phú Quốc';
+  }
+  if (s.includes('nha trang')) {
+    return 'Nha Trang';
+  }
+  if (s.includes('huế')) {
+    return 'Huế';
+  }
+  if (s.includes('hạ long')) {
+    return 'Hạ Long';
+  }
+  if (s.includes('hải phòng') || s.includes('lạch tray')) {
+    return 'Hải Phòng';
+  }
+  if (s.includes('cần thơ') || s.includes('cái răng')) {
+    return 'Cần Thơ';
   }
   if (s.includes('hội an')) {
     return 'Hội An';
@@ -159,6 +180,7 @@ function getPosterTheme(category, id, eventName = '') {
       ev.includes('acoustic') ||
       ev.includes('giao hưởng') ||
       ev.includes('ghibli') ||
+      ev.includes('jazz') ||
       ev.includes('mùa đông');
     return {
       cls: 'poster-music',
@@ -170,7 +192,7 @@ function getPosterTheme(category, id, eventName = '') {
     return { cls: 'poster-conf', icon: 'tech', img: '/posters/tech-summit.jpg' };
   }
   if (cat.includes('thể thao') || cat.includes('the thao') || cat.includes('sport')) {
-    const isMarathon = ev.includes('marathon') || ev.includes('chạy');
+    const isMarathon = ev.includes('marathon') || ev.includes('chạy') || ev.includes('ironman') || ev.includes('aquaman');
     return {
       cls: 'poster-ocean',
       icon: 'sport',
@@ -2999,11 +3021,11 @@ export default function App() {
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
                       >
-                        Xem tất cả →
+                        Xem tất cả ({sec.items.length}) →
                       </button>
                     </div>
                     <ul className="product-grid">
-                      {sec.items.slice(0, 4).map(t => (
+                      {sec.items.slice(0, 8).map(t => (
                         <EventCard
                           key={t.id}
                           t={t}
