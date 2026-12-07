@@ -578,9 +578,61 @@ class TestTicketSearch(unittest.TestCase):
         self.assertEqual(s_admin, 200)
         self.assertEqual(b_admin["total"], 1)
         self.assertEqual(b_admin["items"][0]["code"], booking_code)
+        bid = b_admin["items"][0]["id"]
 
-        # Xoá sự kiện tạm -> cascade dọn sạch đơn đặt vé tạm
-        http_json("DELETE", f"/api/tickets/{tid}", token=self.admin_token)
+        # Khách hàng không được sửa/xoá đơn đặt vé qua API quản trị -> 403
+        s_cust_put, _, _ = http_json(
+            "PUT",
+            f"/api/tickets/bookings/{bid}",
+            payload={"buyer_name": "Hack", "quantity": 1},
+            token=cust_tok,
+        )
+        self.assertEqual(s_cust_put, 403)
+        s_cust_del, _, _ = http_json("DELETE", f"/api/tickets/bookings/{bid}", token=cust_tok)
+        self.assertEqual(s_cust_del, 403)
+
+        # Nhân viên sửa tên, email & tăng số lượng từ 2 -> 5 vé -> tồn kho giảm từ 8 còn 5
+        s_upd, b_upd, _ = http_json(
+            "PUT",
+            f"/api/tickets/bookings/{bid}",
+            payload={"buyer_name": "Khách Đã Sửa", "buyer_email": "edited@vietticket.vn", "quantity": 5},
+            token=staff_tok,
+        )
+        self.assertEqual(s_upd, 200)
+        self.assertEqual(b_upd["booking"]["buyer"], "Khách Đã Sửa")
+        self.assertEqual(b_upd["booking"]["buyer_email"], "edited@vietticket.vn")
+        self.assertEqual(b_upd["booking"]["quantity"], 5)
+        self.assertEqual(b_upd["booking"]["total_price"], 900000.0)
+
+        s_tk_mid, b_tk_mid, _ = http_json("GET", f"/api/tickets/{tid}")
+        self.assertEqual(s_tk_mid, 200)
+        self.assertEqual(b_tk_mid["ticket"]["quantity"], 5)
+
+        # Sửa tăng quá tồn kho còn lại (5 -> 15 khi chỉ còn 5 vé) -> 409 Conflict, tồn kho giữ nguyên 5
+        s_upd_over, _, _ = http_json(
+            "PUT",
+            f"/api/tickets/bookings/{bid}",
+            payload={"quantity": 15},
+            token=staff_tok,
+        )
+        self.assertEqual(s_upd_over, 409)
+        s_tk_chk, b_tk_chk, _ = http_json("GET", f"/api/tickets/{tid}")
+        self.assertEqual(s_tk_chk, 200)
+        self.assertEqual(b_tk_chk["ticket"]["quantity"], 5)
+
+        # Admin xoá/huỷ đơn vé -> hoàn lại đủ 5 vé về tồn kho (5 + 5 = 10), xoá lại -> 404
+        s_del_b, b_del_b, _ = http_json("DELETE", f"/api/tickets/bookings/{bid}", token=self.admin_token)
+        self.assertEqual(s_del_b, 200)
+        self.assertEqual(b_del_b["restored_quantity"], 5)
+
+        s_tk_restored, b_tk_restored, _ = http_json("GET", f"/api/tickets/{tid}")
+        self.assertEqual(s_tk_restored, 200)
+        self.assertEqual(b_tk_restored["ticket"]["quantity"], 10)
+
+        s_del_404, _, _ = http_json("DELETE", f"/api/tickets/bookings/{bid}", token=staff_tok)
+        self.assertEqual(s_del_404, 404)
+
+        # Xác nhận đơn đã xoá không còn trong danh sách & dọn sự kiện tạm
         s_after, b_after, _ = http_json(
             "GET",
             "/api/tickets/bookings",
@@ -589,6 +641,7 @@ class TestTicketSearch(unittest.TestCase):
         )
         self.assertEqual(s_after, 200)
         self.assertEqual(b_after["total"], 0)
+        http_json("DELETE", f"/api/tickets/{tid}", token=self.admin_token)
 
     def test_users_and_staff_rbac_if_available(self):
         try:

@@ -3204,6 +3204,7 @@ export default function App() {
               reloadTrigger={reloadNonce}
               filterSeed={bookingFilterSeed}
               onCountChange={setBookingCount}
+              onInventoryChanged={() => setReloadNonce(n => n + 1)}
             />
           </div>
         )}

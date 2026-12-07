@@ -1008,6 +1008,216 @@ def list_my_bookings():
     )
 
 
+@app.put("/api/tickets/bookings/<int:booking_id>")
+def update_booking(booking_id):
+    """Chỉnh sửa đơn vé khách hàng (họ tên, email, hạng vé, số lượng) và tự đồng bộ tồn kho ACID."""
+    _maybe_ensure_schema()
+    _, auth_err = require_roles("admin", "staff")
+    if auth_err:
+        return auth_err
+
+    body = request.get_json(silent=True) or {}
+    has_buyer = ("buyer_name" in body) or ("buyer" in body)
+    raw_buyer = body.get("buyer_name") if "buyer_name" in body else body.get("buyer")
+    parsed_buyer = clean_text(raw_buyer, MAX_TEXT_LEN) if has_buyer else None
+    if has_buyer and not parsed_buyer:
+        return jsonify(error="Họ tên khách hàng không hợp lệ (1–100 ký tự)"), 400
+
+    has_email = "buyer_email" in body
+    parsed_email = clean_text(body.get("buyer_email"), 150) if has_email else None
+
+    has_qty = "quantity" in body and body.get("quantity") is not None and str(body.get("quantity")).strip() != ""
+    parsed_qty = None
+    if has_qty:
+        raw_qty = body.get("quantity")
+        if isinstance(raw_qty, bool):
+            return jsonify(error="Số lượng vé không hợp lệ (1–20 vé)"), 400
+        try:
+            qty_str = str(raw_qty).strip()
+            if not qty_str.isdigit():
+                raise ValueError
+            parsed_qty = int(qty_str)
+        except (TypeError, ValueError):
+            return jsonify(error="Số lượng vé không hợp lệ (1–20 vé)"), 400
+        if parsed_qty < 1 or parsed_qty > 20:
+            return jsonify(error="Số lượng mỗi đơn từ 1 đến 20 vé"), 400
+
+    has_tier = "tier_id" in body and body.get("tier_id") is not None and str(body.get("tier_id")).strip() != ""
+    parsed_tier_id = None
+    if has_tier:
+        raw_tier = body.get("tier_id")
+        if isinstance(raw_tier, bool):
+            return jsonify(error="Hạng vé không hợp lệ"), 400
+        tier_str = str(raw_tier).strip()
+        if not tier_str.isdigit() or int(tier_str) < 1:
+            return jsonify(error="Hạng vé không hợp lệ"), 400
+        parsed_tier_id = int(tier_str)
+
+    def _do_update_booking(cur):
+        cur.execute("SELECT * FROM ticket_bookings WHERE id=%s FOR UPDATE", (booking_id,))
+        b_rows = cur.fetchall()
+        if not b_rows:
+            raise _TxHttpError(404, "Không tìm thấy đơn đặt vé")
+        old_b = b_rows[0]
+        tid = old_b["ticket_id"]
+
+        cur.execute("SELECT * FROM tickets WHERE id=%s FOR UPDATE", (tid,))
+        tk_rows = cur.fetchall()
+        if not tk_rows:
+            raise _TxHttpError(404, "Sự kiện của đơn vé không còn tồn tại")
+        tk_row = tk_rows[0]
+
+        cur.execute(
+            "SELECT * FROM ticket_tiers WHERE ticket_id=%s ORDER BY sort_order ASC, id ASC",
+            (tid,),
+        )
+        tiers = cur.fetchall()
+        tier_map = {t["id"]: t for t in tiers}
+
+        new_buyer_name = parsed_buyer if has_buyer else (old_b.get("buyer_name") or "Khách hàng")
+        new_buyer_email = parsed_email if has_email else (old_b.get("buyer_email") or "")
+        old_qty = int(old_b["quantity"])
+        new_qty = parsed_qty if has_qty else old_qty
+        old_tier_id = old_b.get("tier_id")
+
+        if has_tier:
+            if parsed_tier_id not in tier_map:
+                raise _TxHttpError(404, "Không tìm thấy hạng vé thuộc sự kiện này")
+            new_tier_id = parsed_tier_id
+        else:
+            new_tier_id = old_tier_id
+
+        if new_tier_id == old_tier_id:
+            delta = new_qty - old_qty
+            if delta > 0:
+                if new_tier_id is not None and new_tier_id in tier_map:
+                    cur.execute(
+                        "UPDATE ticket_tiers SET quantity = quantity - %s "
+                        "WHERE id=%s AND ticket_id=%s AND quantity >= %s RETURNING *",
+                        (delta, new_tier_id, tid, delta),
+                    )
+                    if not cur.fetchall():
+                        raise _TxHttpError(409, "Số lượng vé tồn kho của hạng vé này không đủ")
+                cur.execute(
+                    "UPDATE tickets SET quantity = quantity - %s WHERE id=%s AND quantity >= %s RETURNING *",
+                    (delta, tid, delta),
+                )
+                if not cur.fetchall():
+                    raise _TxHttpError(409, "Số lượng vé tồn kho không đủ")
+            elif delta < 0:
+                refund = -delta
+                if new_tier_id is not None and new_tier_id in tier_map:
+                    cur.execute(
+                        "UPDATE ticket_tiers SET quantity = quantity + %s "
+                        "WHERE id=%s AND ticket_id=%s RETURNING *",
+                        (refund, new_tier_id, tid),
+                    )
+                cur.execute(
+                    "UPDATE tickets SET quantity = quantity + %s WHERE id=%s RETURNING *",
+                    (refund, tid),
+                )
+        else:
+            if old_tier_id is not None and old_tier_id in tier_map:
+                cur.execute(
+                    "UPDATE ticket_tiers SET quantity = quantity + %s "
+                    "WHERE id=%s AND ticket_id=%s RETURNING *",
+                    (old_qty, old_tier_id, tid),
+                )
+            cur.execute(
+                "UPDATE tickets SET quantity = quantity + %s WHERE id=%s RETURNING *",
+                (old_qty, tid),
+            )
+            if new_tier_id is not None:
+                cur.execute(
+                    "UPDATE ticket_tiers SET quantity = quantity - %s "
+                    "WHERE id=%s AND ticket_id=%s AND quantity >= %s RETURNING *",
+                    (new_qty, new_tier_id, tid, new_qty),
+                )
+                if not cur.fetchall():
+                    raise _TxHttpError(409, "Số lượng vé tồn kho của hạng vé mới không đủ")
+            cur.execute(
+                "UPDATE tickets SET quantity = quantity - %s WHERE id=%s AND quantity >= %s RETURNING *",
+                (new_qty, tid, new_qty),
+            )
+            if not cur.fetchall():
+                raise _TxHttpError(409, "Số lượng vé tồn kho không đủ")
+
+        if new_tier_id is not None and new_tier_id in tier_map:
+            unit_price = float(tier_map[new_tier_id]["price"])
+            tier_name = tier_map[new_tier_id]["name"]
+        elif new_tier_id == old_tier_id:
+            unit_price = float(old_b["unit_price"])
+            tier_name = old_b.get("tier_name") or ""
+        else:
+            unit_price = float(tk_row["price"])
+            tier_name = ""
+
+        total_price = round(unit_price * new_qty, 2)
+        cur.execute(
+            "UPDATE ticket_bookings "
+            "SET buyer_name=%s, buyer_email=%s, tier_id=%s, tier_name=%s, "
+            "quantity=%s, unit_price=%s, total_price=%s "
+            "WHERE id=%s RETURNING *",
+            (new_buyer_name, new_buyer_email, new_tier_id, tier_name, new_qty, unit_price, total_price, booking_id),
+        )
+        return cur.fetchall()[0]
+
+    try:
+        updated_row = run_tx(_do_update_booking)
+    except _TxHttpError as err:
+        return jsonify(error=err.message), err.status_code
+
+    cache_delete("tickets:list", "tickets:stats")
+    return jsonify(booking=serialize_booking(updated_row), served_by=HOSTNAME)
+
+
+@app.delete("/api/tickets/bookings/<int:booking_id>")
+def delete_booking(booking_id):
+    """Huỷ và xoá đơn vé khách hàng, tự động hoàn trả số lượng vé vào tồn kho sự kiện."""
+    _maybe_ensure_schema()
+    _, auth_err = require_roles("admin", "staff")
+    if auth_err:
+        return auth_err
+
+    def _do_delete_booking(cur):
+        cur.execute("SELECT * FROM ticket_bookings WHERE id=%s FOR UPDATE", (booking_id,))
+        b_rows = cur.fetchall()
+        if not b_rows:
+            raise _TxHttpError(404, "Không tìm thấy đơn đặt vé")
+        b_row = b_rows[0]
+        tid = b_row["ticket_id"]
+        qty = int(b_row["quantity"])
+        tier_id = b_row.get("tier_id")
+
+        cur.execute("SELECT id FROM tickets WHERE id=%s FOR UPDATE", (tid,))
+        if cur.fetchall():
+            if tier_id is not None:
+                cur.execute(
+                    "UPDATE ticket_tiers SET quantity = quantity + %s "
+                    "WHERE id=%s AND ticket_id=%s RETURNING *",
+                    (qty, tier_id, tid),
+                )
+            cur.execute(
+                "UPDATE tickets SET quantity = quantity + %s WHERE id=%s RETURNING *",
+                (qty, tid),
+            )
+
+        cur.execute("DELETE FROM ticket_bookings WHERE id=%s RETURNING *", (booking_id,))
+        return cur.fetchall()[0]
+
+    try:
+        deleted_row = run_tx(_do_delete_booking)
+    except _TxHttpError as err:
+        return jsonify(error=err.message), err.status_code
+
+    cache_delete("tickets:list", "tickets:stats")
+    return jsonify(
+        deleted=serialize_booking(deleted_row),
+        restored_quantity=int(deleted_row["quantity"]),
+        served_by=HOSTNAME,
+    )
+
+
 @app.post("/api/tickets/cache/flush")
 def flush_demo_cache():
     """Xoá chủ động 2 khoá cache đọc (tickets:list, tickets:stats) phục vụ demo MISS -> HIT trực tiếp trên Web."""

@@ -3,10 +3,12 @@ import {
   IconAlertTriangle,
   IconBookmarkCheck,
   IconCheckCircle,
+  IconEdit,
   IconRefresh,
   IconSearch,
   IconShield,
   IconTicket,
+  IconTrash,
   QrMatrixSvg,
 } from './Icons.jsx';
 
@@ -40,13 +42,14 @@ function getInitial(name) {
   return s ? s[0].toUpperCase() : 'K';
 }
 
-/* ===== PHÂN HỆ XEM & TRA CỨU VÉ KHÁCH HÀNG ĐẶT (NHÂN VIÊN & ADMIN) ===== */
+/* ===== PHÂN HỆ XEM, SỬA & XOÁ VÉ KHÁCH HÀNG ĐẶT (NHÂN VIÊN & ADMIN) ===== */
 export default function BookingsManager({
   api,
   currentRole,
   reloadTrigger = 0,
   filterSeed = null,
   onCountChange,
+  onInventoryChanged,
 }) {
   const [items, setItems] = useState([]);
   const [summary, setSummary] = useState({
@@ -59,6 +62,7 @@ export default function BookingsManager({
   const [hasLoaded, setHasLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [bannerMsg, setBannerMsg] = useState('');
   const [localReload, setLocalReload] = useState(0);
 
   const [searchInput, setSearchInput] = useState('');
@@ -66,7 +70,22 @@ export default function BookingsManager({
   const [categoryFilter, setCategoryFilter] = useState('');
   const [inspectBooking, setInspectBooking] = useState(null);
 
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+
+  const [editingBooking, setEditingBooking] = useState(null);
+  const [editTiers, setEditTiers] = useState([]);
+  const [editForm, setEditForm] = useState({
+    buyer: '',
+    buyer_email: '',
+    tier_id: '',
+    quantity: 1,
+  });
+  const [editError, setEditError] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const debounceRef = useRef(null);
+  const buyerInputRef = useRef(null);
 
   useEffect(() => () => clearTimeout(debounceRef.current), []);
 
@@ -80,13 +99,16 @@ export default function BookingsManager({
   }, [filterSeed]);
 
   useEffect(() => {
-    if (!inspectBooking) return undefined;
+    if (!inspectBooking && !editingBooking) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape') setInspectBooking(null);
+      if (e.key === 'Escape') {
+        if (editingBooking) setEditingBooking(null);
+        else if (inspectBooking) setInspectBooking(null);
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [inspectBooking]);
+  }, [inspectBooking, editingBooking]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -149,7 +171,119 @@ export default function BookingsManager({
     setCategoryFilter('');
   };
 
+  const openEditBooking = async (b) => {
+    setInspectBooking(null);
+    setConfirmDeleteId(null);
+    setEditingBooking(b);
+    setEditTiers([]);
+    setEditError('');
+    setEditForm({
+      buyer: b.buyer || '',
+      buyer_email: b.buyer_email || '',
+      tier_id: b.tier_id ? String(b.tier_id) : '',
+      quantity: Number(b.quantity) || 1,
+    });
+    setTimeout(() => buyerInputRef.current?.focus(), 20);
+
+    if (b.ticket_id) {
+      const r = await api(`/api/tickets/${b.ticket_id}`);
+      if (r.ok && Array.isArray(r.body?.ticket?.tiers)) {
+        setEditTiers(r.body.ticket.tiers);
+      }
+    }
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (savingEdit || !editingBooking) return;
+
+    const trimmedBuyer = editForm.buyer.trim();
+    const trimmedEmail = editForm.buyer_email.trim();
+    const qtyNum = Number(editForm.quantity);
+
+    if (!trimmedBuyer || trimmedBuyer.length > 100) {
+      setEditError('Vui lòng nhập họ tên khách hàng (1–100 ký tự).');
+      buyerInputRef.current?.focus();
+      return;
+    }
+    if (trimmedEmail.length > 150) {
+      setEditError('Email / liên hệ tối đa 150 ký tự.');
+      return;
+    }
+    if (!Number.isInteger(qtyNum) || qtyNum < 1 || qtyNum > 20) {
+      setEditError('Số lượng vé mỗi đơn phải từ 1 đến 20 vé.');
+      return;
+    }
+
+    setSavingEdit(true);
+    setEditError('');
+
+    const payload = {
+      buyer_name: trimmedBuyer,
+      buyer_email: trimmedEmail,
+      quantity: qtyNum,
+    };
+    if (editTiers.length > 0 && editForm.tier_id) {
+      payload.tier_id = Number(editForm.tier_id);
+    }
+
+    const r = await api(`/api/tickets/bookings/${editingBooking.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    setSavingEdit(false);
+
+    if (r.ok) {
+      const saved = r.body.booking;
+      setBannerMsg(
+        `Đã cập nhật đơn vé #${saved.code} của khách hàng '${saved.buyer}' (${saved.quantity} vé · tồn kho đã tự động đồng bộ).`
+      );
+      setEditingBooking(null);
+      setLocalReload(n => n + 1);
+      onInventoryChanged?.();
+    } else {
+      setEditError(
+        r.networkError || r.status === 0 || r.status >= 500
+          ? SERVER_UNREACHABLE_MSG
+          : (r.body?.error || 'Không thể cập nhật đơn đặt vé.')
+      );
+    }
+  };
+
+  const handleDeleteBooking = async (b) => {
+    if (deletingId) return;
+    setDeletingId(b.id);
+    const r = await api(`/api/tickets/bookings/${b.id}`, { method: 'DELETE' });
+    setDeletingId(null);
+    setConfirmDeleteId(null);
+
+    if (r.ok) {
+      const restored = Number(r.body?.restored_quantity ?? b.quantity ?? 0);
+      setBannerMsg(`Đã huỷ & xoá đơn vé #${b.code} (hoàn lại ${restored} vé vào tồn kho sự kiện).`);
+      if (inspectBooking?.id === b.id) setInspectBooking(null);
+      setLocalReload(n => n + 1);
+      onInventoryChanged?.();
+    } else {
+      setLoadError(
+        r.networkError || r.status === 0 || r.status >= 500
+          ? SERVER_UNREACHABLE_MSG
+          : (r.body?.error || 'Không thể xoá đơn đặt vé này.')
+      );
+      if (r.status === 404) setLocalReload(n => n + 1);
+    }
+  };
+
   const hasFilter = Boolean(searchInput.trim() || appliedQuery || categoryFilter);
+
+  const selectedEditTier = editingBooking && editTiers.length > 0
+    ? editTiers.find(tr => String(tr.id) === String(editForm.tier_id)) || null
+    : null;
+  const previewUnitPrice = selectedEditTier
+    ? Number(selectedEditTier.price)
+    : Number(editingBooking?.unit_price || 0);
+  const previewTotal = previewUnitPrice * (Number(editForm.quantity) || 1);
+  const qtyDelta = editingBooking ? (Number(editForm.quantity) || 1) - Number(editingBooking.quantity || 1) : 0;
 
   return (
     <section className="view-panel" aria-labelledby="bookings-manager-heading">
@@ -178,9 +312,9 @@ export default function BookingsManager({
         <div className="inline-flex-icon">
           <IconShield className="icon-16" />
           <span>
-            Phân quyền theo dõi đơn khách hàng:{' '}
+            Phân quyền quản lý đơn khách hàng (Xem · Sửa · Xoá hoàn kho):{' '}
             <b>{currentRole === 'admin' ? 'Quản trị viên (Admin)' : 'Nhân viên nghiệp vụ (Staff)'}</b>
-            {' · '}Đồng bộ trực tiếp từ <code>tickets_db</code>
+            {' · '}CSDL: <code>tickets_db</code>
             {servedBy !== '-' ? (
               <>
                 {' · '}Replica: <code className="mono-label">{servedBy}</code>
@@ -245,6 +379,18 @@ export default function BookingsManager({
         </span>
       </div>
 
+      {bannerMsg && (
+        <div className="toast-strip" role="status" aria-live="polite">
+          <span className="inline-flex-icon">
+            <IconCheckCircle className="icon-16" />
+            <span>{bannerMsg}</span>
+          </span>
+          <button type="button" className="toast-close" onClick={() => setBannerMsg('')} aria-label="Đóng">
+            ×
+          </button>
+        </div>
+      )}
+
       {loadError && (
         <div className="state-box state-error" role="alert">
           <p className="state-text inline-flex-icon">
@@ -293,54 +439,95 @@ export default function BookingsManager({
                   <th className="col-right">Số lượng</th>
                   <th className="col-right">Tổng tiền</th>
                   <th>Thời gian đặt</th>
-                  <th className="col-right">Chi tiết</th>
+                  <th className="col-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
-                {items.map(b => (
-                  <tr key={b.id || b.code}>
-                    <td className="mono-num">
-                      <strong className="eticket-badge-code">#{b.code}</strong>
-                    </td>
-                    <td>
-                      <div className="user-cell">
-                        <span className="user-avatar" aria-hidden="true">{getInitial(b.buyer)}</span>
-                        <div className="booking-buyer-meta">
-                          <span className="entity-primary">{b.buyer || 'Khách hàng'}</span>
-                          <span className="entity-secondary">
-                            {b.buyer_email || (b.buyer_role === 'customer' ? 'Tài khoản khách hàng' : `Vai trò: ${b.buyer_role}`)}
-                          </span>
+                {items.map(b => {
+                  const isConfirming = confirmDeleteId === b.id;
+                  return (
+                    <tr key={b.id || b.code}>
+                      <td className="mono-num">
+                        <strong className="eticket-badge-code">#{b.code}</strong>
+                      </td>
+                      <td>
+                        <div className="user-cell">
+                          <span className="user-avatar" aria-hidden="true">{getInitial(b.buyer)}</span>
+                          <div className="booking-buyer-meta">
+                            <span className="entity-primary">{b.buyer || 'Khách hàng'}</span>
+                            <span className="entity-secondary">
+                              {b.buyer_email || (b.buyer_role === 'customer' ? 'Tài khoản khách hàng' : `Vai trò: ${b.buyer_role}`)}
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="booking-event-cell">
-                        <span className="entity-primary">{b.event}</span>
-                        <div className="booking-tag-row">
-                          <span className="active-tag">{b.category}</span>
-                          {b.tier_name && <span className="tier-chip">Hạng: {b.tier_name}</span>}
+                      </td>
+                      <td>
+                        <div className="booking-event-cell">
+                          <span className="entity-primary">{b.event}</span>
+                          <div className="booking-tag-row">
+                            <span className="active-tag">{b.category}</span>
+                            {b.tier_name && <span className="tier-chip">Hạng: {b.tier_name}</span>}
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="col-right">
-                      <span className="stock-pill">{b.quantity} vé</span>
-                    </td>
-                    <td className="col-right mono-num">
-                      <b>{Number(b.total_price || 0).toLocaleString('vi-VN')} đ</b>
-                    </td>
-                    <td className="mono-num">{formatDateTime(b.booked_at)}</td>
-                    <td className="col-right">
-                      <button
-                        type="button"
-                        className="btn-secondary btn-compact"
-                        onClick={() => setInspectBooking(b)}
-                      >
-                        <IconTicket className="icon-14" />
-                        <span>Xem vé / QR</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="col-right">
+                        <span className="stock-pill">{b.quantity} vé</span>
+                      </td>
+                      <td className="col-right mono-num">
+                        <b>{Number(b.total_price || 0).toLocaleString('vi-VN')} đ</b>
+                      </td>
+                      <td className="mono-num">{formatDateTime(b.booked_at)}</td>
+                      <td className="col-right">
+                        {isConfirming ? (
+                          <div className="confirm-inline justify-end">
+                            <button
+                              type="button"
+                              className="btn-danger btn-compact"
+                              disabled={deletingId === b.id}
+                              onClick={() => handleDeleteBooking(b)}
+                            >
+                              {deletingId === b.id ? '...' : 'Xoá & hoàn kho'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary btn-compact"
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              Huỷ
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="row-actions justify-end">
+                            <button
+                              type="button"
+                              className="btn-secondary btn-compact"
+                              onClick={() => setInspectBooking(b)}
+                            >
+                              <IconTicket className="icon-14" />
+                              <span>QR</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary btn-compact"
+                              onClick={() => openEditBooking(b)}
+                            >
+                              <IconEdit className="icon-14" />
+                              <span>Sửa</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-danger-outline btn-compact"
+                              onClick={() => setConfirmDeleteId(b.id)}
+                            >
+                              <IconTrash className="icon-14" />
+                              <span>Xoá</span>
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -427,11 +614,172 @@ export default function BookingsManager({
               </div>
 
               <div className="modal-footer-actions">
-                <button type="button" className="btn-primary full-w" onClick={() => setInspectBooking(null)}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => openEditBooking(inspectBooking)}
+                >
+                  <IconEdit className="icon-14" />
+                  <span>Chỉnh sửa đơn này</span>
+                </button>
+                <button type="button" className="btn-primary" onClick={() => setInspectBooking(null)}>
                   Đóng chi tiết
                 </button>
               </div>
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Modal Chỉnh sửa đơn vé khách hàng đặt */}
+      <div
+        className="modal-backdrop"
+        hidden={!editingBooking}
+        onMouseDown={e => {
+          if (e.target === e.currentTarget) setEditingBooking(null);
+        }}
+      >
+        {editingBooking && (
+          <div className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-booking-title">
+            <div className="modal-header">
+              <h3 id="edit-booking-title" className="modal-title">
+                Chỉnh sửa đơn vé #{editingBooking.code}
+              </h3>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setEditingBooking(null)}
+                aria-label="Đóng"
+              >
+                ×
+              </button>
+            </div>
+
+            <form className="seller-form" onSubmit={handleSaveEdit} noValidate>
+              <div className="booking-summary-card">
+                <div className="booking-price-row">
+                  <span>Sự kiện:</span>
+                  <b>{editingBooking.event}</b>
+                </div>
+                <div className="booking-price-row">
+                  <span>Danh mục:</span>
+                  <b>{editingBooking.category}</b>
+                </div>
+              </div>
+
+              <div className="form-stack">
+                <div className="field">
+                  <label className="field-label" htmlFor="edit-booking-buyer">Họ và tên khách hàng *</label>
+                  <input
+                    ref={buyerInputRef}
+                    id="edit-booking-buyer"
+                    type="text"
+                    className="field-input"
+                    maxLength={100}
+                    value={editForm.buyer}
+                    onChange={e => setEditForm({ ...editForm, buyer: e.target.value })}
+                    required
+                  />
+                </div>
+
+                <div className="field">
+                  <label className="field-label" htmlFor="edit-booking-email">Email / Liên hệ</label>
+                  <input
+                    id="edit-booking-email"
+                    type="text"
+                    className="field-input"
+                    maxLength={150}
+                    placeholder="khachhang@vietticket.vn"
+                    value={editForm.buyer_email}
+                    onChange={e => setEditForm({ ...editForm, buyer_email: e.target.value })}
+                  />
+                </div>
+
+                {editTiers.length > 0 && (
+                  <div className="field">
+                    <label className="field-label" htmlFor="edit-booking-tier">Hạng vé</label>
+                    <select
+                      id="edit-booking-tier"
+                      className="field-input"
+                      value={editForm.tier_id}
+                      onChange={e => setEditForm({ ...editForm, tier_id: e.target.value })}
+                    >
+                      {editTiers.map(tr => (
+                        <option key={tr.id} value={String(tr.id)}>
+                          {tr.name} — {Number(tr.price).toLocaleString('vi-VN')} đ (Còn {tr.quantity} vé)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="field">
+                  <label className="field-label" htmlFor="edit-booking-qty">Số lượng vé (1–20) *</label>
+                  <div className="qty-stepper">
+                    <button
+                      type="button"
+                      className="btn-secondary qty-btn"
+                      disabled={Number(editForm.quantity) <= 1}
+                      onClick={() => setEditForm(f => ({ ...f, quantity: Math.max(1, Number(f.quantity) - 1) }))}
+                      aria-label="Giảm số lượng vé"
+                    >
+                      −
+                    </button>
+                    <input
+                      id="edit-booking-qty"
+                      type="number"
+                      min={1}
+                      max={20}
+                      className="field-input qty-input"
+                      value={editForm.quantity}
+                      onChange={e => {
+                        const n = parseInt(e.target.value, 10);
+                        if (!Number.isNaN(n)) {
+                          setEditForm(f => ({ ...f, quantity: Math.min(20, Math.max(1, n)) }));
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-secondary qty-btn"
+                      disabled={Number(editForm.quantity) >= 20}
+                      onClick={() => setEditForm(f => ({ ...f, quantity: Math.min(20, Number(f.quantity) + 1) }))}
+                      aria-label="Tăng số lượng vé"
+                    >
+                      +
+                    </button>
+                  </div>
+                  {qtyDelta !== 0 && (
+                    <p className="field-hint">
+                      {qtyDelta > 0
+                        ? `Tăng thêm ${qtyDelta} vé (sẽ tự động trừ tồn kho sự kiện).`
+                        : `Giảm ${Math.abs(qtyDelta)} vé (sẽ tự động hoàn lại vào tồn kho sự kiện).`}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="booking-total-bar">
+                <span>Tổng thanh toán mới ({editForm.quantity} vé):</span>
+                <strong>{previewTotal.toLocaleString('vi-VN')} đ</strong>
+              </div>
+
+              {editError && (
+                <p className="feedback feedback-error inline-flex-icon" role="alert">
+                  <IconAlertTriangle className="icon-16" />
+                  <span>{editError}</span>
+                </p>
+              )}
+
+              <div className="modal-footer-actions">
+                <button type="button" className="btn-secondary" onClick={() => setEditingBooking(null)}>
+                  Huỷ
+                </button>
+                <button type="submit" className="btn-primary" disabled={savingEdit}>
+                  {savingEdit ? 'Đang lưu...' : 'Lưu thay đổi'}
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </div>
