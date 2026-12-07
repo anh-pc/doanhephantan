@@ -41,13 +41,13 @@ const DEFAULT_STAFF_ACCOUNTS = [
   },
   {
     username: 'nhanvien',
-    full_name: 'Lê Thị Minh Châu',
+    full_name: 'Đỗ Huy Phúc',
     role: 'staff',
     password: process.env.DEFAULT_STAFF_PASSWORD || 'nhanvien123',
   },
   {
-    username: 'minhtuan',
-    full_name: 'Trần Minh Tuấn',
+    username: 'baloc',
+    full_name: 'Trương Đức Bá Lộc',
     role: 'staff',
     password: process.env.DEFAULT_STAFF_PASSWORD || 'nhanvien123',
   },
@@ -488,6 +488,14 @@ async function ensureSchema() {
     }
     console.log('[startup] Đã tạo tài khoản mặc định: admin (quản trị) và nhanvien (nhân viên).');
   }
+
+  // Đồng bộ tên thành viên nhóm trên cả volume PostgreSQL cũ (nếu vẫn còn tên mẫu mặc định cũ)
+  await pool.query(
+    "UPDATE staff SET full_name = 'Đỗ Huy Phúc' WHERE username = 'nhanvien' AND full_name = 'Lê Thị Minh Châu'"
+  );
+  await pool.query(
+    "UPDATE staff SET username = 'baloc', full_name = 'Trương Đức Bá Lộc' WHERE (username = 'minhtuan' AND full_name = 'Trần Minh Tuấn') OR username = 'Bá Lộc'"
+  );
 
   const seeded = await pool.query(
     'SELECT id FROM users WHERE password_hash IS NULL AND email = ANY($1::text[])',

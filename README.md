@@ -91,7 +91,7 @@ docker compose exec -T postgres psql -U postgres -d tickets_db -c \
 | Vai trò | Cổng đăng nhập | Tài khoản | Mật khẩu | Quyền hạn |
 |---|---|---|---|---|
 | **Quản trị viên (Admin)** | Nội bộ (`Admin & Nhân viên`) | `admin` | `admin123` | Toàn quyền: Quản lý vé, Khách hàng, **Thêm/Sửa/Xoá Nhân viên**, Giám sát hệ thống |
-| **Nhân viên bán vé** | Nội bộ (`Admin & Nhân viên`) | `nhanvien` / `minhtuan` | `nhanvien123` | Nghiệp vụ: Quản lý vé (Thêm/Sửa/Xoá) & Quản lý khách hàng (không sửa nhân sự) |
+| **Nhân viên bán vé** | Nội bộ (`Admin & Nhân viên`) | `nhanvien` / `baloc` | `nhanvien123` | Nghiệp vụ: Quản lý vé (Thêm/Sửa/Xoá) & Quản lý khách hàng (không sửa nhân sự) |
 | **Khách hàng** | Khách hàng (hoặc tự Đăng ký mới) | `quan.nguyen@vietticket.vn` | `khach123` | Duyệt sự kiện, đặt vé điện tử (E-Ticket), xem vé đã đặt & cập nhật hồ sơ cá nhân |
 
 ---
