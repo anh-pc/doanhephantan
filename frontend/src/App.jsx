@@ -1863,6 +1863,9 @@ export default function App() {
   const [confirmDeleteTicketId, setConfirmDeleteTicketId] = useState(null);
   const [deletingTicketId, setDeletingTicketId] = useState(null);
   const [form, setForm] = useState({ event: '', category: '', price: '', quantity: '', tiers: [] });
+  const [modalCatOpen, setModalCatOpen] = useState(false);
+  const [modalCatTyping, setModalCatTyping] = useState(false);
+  const [modalCatIdx, setModalCatIdx] = useState(0);
   const [createStatus, setCreateStatus] = useState({ type: '', text: '' });
   const [storeBannerNotice, setStoreBannerNotice] = useState('');
   const [creating, setCreating] = useState(false);
@@ -1955,6 +1958,7 @@ export default function App() {
 
   const ticketEventInputRef = useRef(null);
   const ticketCategoryInputRef = useRef(null);
+  const modalCatBoxRef = useRef(null);
   const ticketPriceInputRef = useRef(null);
   const ticketQtyInputRef = useRef(null);
 
@@ -1967,6 +1971,26 @@ export default function App() {
   const visibleCatOptions = effectiveCatQuery === ''
     ? [{ value: '', label: 'Tất cả danh mục' }, ...catOptions.map(c => ({ value: c, label: c }))]
     : catOptions.map(c => ({ value: c, label: c }));
+
+  const modalCategoryOptions = (() => {
+    const merged = [...CATEGORY_ORDER];
+    for (const c of quickCategories) {
+      if (c && !merged.includes(c)) merged.push(c);
+    }
+    const typed = form.category.trim();
+    if (!modalCatTyping || !typed) {
+      return merged.map(c => ({ value: c, label: c, isCustom: false }));
+    }
+    const qLower = typed.toLowerCase();
+    const matched = merged
+      .filter(c => c.toLowerCase().includes(qLower))
+      .map(c => ({ value: c, label: c, isCustom: false }));
+    const hasExact = merged.some(c => c.toLowerCase() === qLower);
+    if (!hasExact) {
+      matched.push({ value: typed, label: `Dùng danh mục mới: "${typed}"`, isCustom: true });
+    }
+    return matched;
+  })();
 
   useEffect(() => () => {
     clearTimeout(searchTimerRef.current);
@@ -1988,13 +2012,32 @@ export default function App() {
   }, [catOpen, selectedCategory]);
 
   useEffect(() => {
+    if (!modalCatOpen) return undefined;
+    const onDocMouseDown = (e) => {
+      if (modalCatBoxRef.current && !modalCatBoxRef.current.contains(e.target)) {
+        setModalCatOpen(false);
+        setModalCatTyping(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocMouseDown);
+    return () => document.removeEventListener('mousedown', onDocMouseDown);
+  }, [modalCatOpen]);
+
+  useEffect(() => {
     if (!showTicketModal) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape') setShowTicketModal(false);
+      if (e.key === 'Escape') {
+        if (modalCatOpen) {
+          setModalCatOpen(false);
+          setModalCatTyping(false);
+        } else {
+          setShowTicketModal(false);
+        }
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [showTicketModal]);
+  }, [showTicketModal, modalCatOpen]);
 
   useEffect(() => {
     let active = true;
@@ -2244,6 +2287,9 @@ export default function App() {
   const openAddTicketModal = () => {
     setEditingTicket(null);
     setForm({ event: '', category: '', price: '', quantity: '', tiers: [] });
+    setModalCatOpen(false);
+    setModalCatTyping(false);
+    setModalCatIdx(0);
     setCreateStatus({ type: '', text: '' });
     setShowTicketModal(true);
     setTimeout(() => ticketEventInputRef.current?.focus(), 20);
@@ -2266,9 +2312,53 @@ export default function App() {
       quantity: String(ticket.quantity),
       tiers: existingTiers,
     });
+    setModalCatOpen(false);
+    setModalCatTyping(false);
+    setModalCatIdx(0);
     setCreateStatus({ type: '', text: '' });
     setShowTicketModal(true);
     setTimeout(() => ticketEventInputRef.current?.focus(), 20);
+  };
+
+  const selectModalCategory = (val) => {
+    setForm(prev => ({ ...prev, category: val }));
+    setModalCatOpen(false);
+    setModalCatTyping(false);
+    setModalCatIdx(0);
+  };
+
+  const handleModalCatKeyDown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!modalCatOpen) {
+        setModalCatOpen(true);
+        setModalCatTyping(false);
+        setModalCatIdx(0);
+      } else if (modalCategoryOptions.length > 0) {
+        setModalCatIdx(i => (i + 1) % modalCategoryOptions.length);
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!modalCatOpen) {
+        setModalCatOpen(true);
+        setModalCatTyping(false);
+        setModalCatIdx(0);
+      } else if (modalCategoryOptions.length > 0) {
+        setModalCatIdx(i => (i - 1 + modalCategoryOptions.length) % modalCategoryOptions.length);
+      }
+    } else if (e.key === 'Enter' && modalCatOpen && modalCategoryOptions.length > 0) {
+      e.preventDefault();
+      const idx = Math.min(Math.max(modalCatIdx, 0), modalCategoryOptions.length - 1);
+      selectModalCategory(modalCategoryOptions[idx].value);
+    } else if (e.key === 'Escape' && modalCatOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      setModalCatOpen(false);
+      setModalCatTyping(false);
+    } else if (e.key === 'Tab' && modalCatOpen) {
+      setModalCatOpen(false);
+      setModalCatTyping(false);
+    }
   };
 
   const syncFormSummaryFromTiers = (tiers, fallbackPrice, fallbackQty) => {
@@ -3468,16 +3558,86 @@ export default function App() {
 
               <div className="field">
                 <label className="field-label" htmlFor="ticket-category-create-input">Danh mục</label>
-                <input
-                  ref={ticketCategoryInputRef}
-                  id="ticket-category-create-input"
-                  type="text"
-                  className="field-input"
-                  placeholder="VD: Âm nhạc, Công nghệ, Thể thao..."
-                  maxLength={100}
-                  value={form.category}
-                  onChange={e => setForm({ ...form, category: e.target.value })}
-                />
+                <div className="combobox-wrap" ref={modalCatBoxRef}>
+                  <input
+                    ref={ticketCategoryInputRef}
+                    id="ticket-category-create-input"
+                    type="text"
+                    role="combobox"
+                    className="field-input input-with-action"
+                    placeholder="Chọn hoặc nhập danh mục (VD: Âm nhạc, Công nghệ...)"
+                    maxLength={100}
+                    autoComplete="off"
+                    aria-expanded={modalCatOpen}
+                    aria-controls="modal-category-listbox"
+                    aria-autocomplete="list"
+                    value={form.category}
+                    onFocus={() => {
+                      setModalCatOpen(true);
+                      setModalCatTyping(false);
+                      setModalCatIdx(0);
+                    }}
+                    onClick={() => {
+                      if (!modalCatOpen) {
+                        setModalCatOpen(true);
+                        setModalCatTyping(false);
+                        setModalCatIdx(0);
+                      }
+                    }}
+                    onChange={e => {
+                      setForm({ ...form, category: e.target.value });
+                      setModalCatOpen(true);
+                      setModalCatTyping(true);
+                      setModalCatIdx(0);
+                    }}
+                    onKeyDown={handleModalCatKeyDown}
+                  />
+                  <button
+                    type="button"
+                    className="inline-icon-btn"
+                    tabIndex={-1}
+                    aria-label={modalCatOpen ? 'Đóng danh sách danh mục' : 'Mở danh sách danh mục'}
+                    onMouseDown={e => {
+                      e.preventDefault();
+                      if (modalCatOpen) {
+                        setModalCatOpen(false);
+                        setModalCatTyping(false);
+                      } else {
+                        setModalCatOpen(true);
+                        setModalCatTyping(false);
+                        setModalCatIdx(0);
+                        ticketCategoryInputRef.current?.focus();
+                      }
+                    }}
+                  >
+                    ▾
+                  </button>
+
+                  {modalCatOpen && (
+                    <ul id="modal-category-listbox" role="listbox" aria-label="Chọn danh mục sự kiện" className="dropdown-list">
+                      {modalCategoryOptions.map((opt, idx) => {
+                        const isSelected = !opt.isCustom && opt.value === form.category.trim();
+                        const isActive = idx === modalCatIdx;
+                        return (
+                          <li
+                            key={opt.isCustom ? '__custom__' : opt.value}
+                            role="option"
+                            aria-selected={isSelected}
+                            className={`dropdown-option${isActive ? ' is-active' : ''}${isSelected ? ' is-selected' : ''}`}
+                            onMouseEnter={() => setModalCatIdx(idx)}
+                            onMouseDown={e => {
+                              e.preventDefault();
+                              selectModalCategory(opt.value);
+                            }}
+                          >
+                            <span>{opt.label}</span>
+                            {isSelected && <IconCheck className="icon-14" />}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
               </div>
 
               <div className="create-two-col">
