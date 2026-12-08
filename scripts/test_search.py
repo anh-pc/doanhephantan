@@ -468,6 +468,17 @@ class TestTicketSearch(unittest.TestCase):
         )
         self.assertEqual(s_vip_over, 409)
 
+        # Sửa trực tiếp tổng số lượng tồn của vé đa hạng -> tồn kho tổng & tổng các hạng đều cập nhật = 50
+        s_restock, b_restock, _ = http_json(
+            "PUT",
+            f"/api/tickets/{tid}",
+            payload={"event": f"{tier_tag} Show", "price": 100000, "quantity": 50, "category": "Âm nhạc"},
+            token=self.admin_token,
+        )
+        self.assertEqual(s_restock, 200)
+        self.assertEqual(b_restock["ticket"]["quantity"], 50)
+        self.assertEqual(sum(t["quantity"] for t in b_restock["ticket"]["tiers"]), 50)
+
         # Hạng vé âm số lượng -> 400
         s_bad_tier, _, _ = http_json(
             "POST",

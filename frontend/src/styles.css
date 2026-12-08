@@ -3134,6 +3134,16 @@ code:focus-visible {
   gap: 8px;
 }
 
+.tier-editor-cols {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 38px;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
 .tier-editor-row {
   display: grid;
   grid-template-columns: 2fr 1fr 1fr auto;
@@ -3142,6 +3152,10 @@ code:focus-visible {
 }
 
 @media (max-width: 640px) {
+  .tier-editor-cols {
+    display: none;
+  }
+
   .tier-editor-row {
     grid-template-columns: 1fr;
   }

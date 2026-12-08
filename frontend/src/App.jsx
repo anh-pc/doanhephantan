@@ -2271,25 +2271,132 @@ export default function App() {
     setTimeout(() => ticketEventInputRef.current?.focus(), 20);
   };
 
+  const syncFormSummaryFromTiers = (tiers, fallbackPrice, fallbackQty) => {
+    if (!Array.isArray(tiers) || tiers.length === 0) {
+      return { price: fallbackPrice, quantity: fallbackQty };
+    }
+    const validPrices = tiers
+      .map(tr => Number(String(tr.price ?? '').trim()))
+      .filter(n => !Number.isNaN(n) && Number.isFinite(n) && n >= 0);
+    const totalQty = tiers.reduce(
+      (s, tr) => s + (/^\d+$/.test(String(tr.quantity ?? '').trim()) ? Number(tr.quantity) : 0),
+      0,
+    );
+    return {
+      price: validPrices.length > 0 ? String(Math.min(...validPrices)) : fallbackPrice,
+      quantity: String(totalQty),
+    };
+  };
+
+  const redistributeTierQuantities = (tiers, targetTotal) => {
+    const n = tiers.length;
+    if (n === 0) return tiers;
+    if (targetTotal === 0) {
+      return tiers.map(tr => ({ ...tr, quantity: '0' }));
+    }
+    const oldQtys = tiers.map(tr => (/^\d+$/.test(String(tr.quantity ?? '').trim()) ? Number(tr.quantity) : 0));
+    const oldSum = oldQtys.reduce((a, b) => a + b, 0);
+    let nextQtys;
+    if (oldSum > 0) {
+      const raws = oldQtys.map(q => (q * targetTotal) / oldSum);
+      const bases = raws.map(r => Math.floor(r));
+      const rem = targetTotal - bases.reduce((a, b) => a + b, 0);
+      const order = raws
+        .map((r, i) => ({ i, frac: r - bases[i] }))
+        .sort((a, b) => (b.frac - a.frac) || (a.i - b.i));
+      for (let k = 0; k < rem; k++) {
+        bases[order[k].i] += 1;
+      }
+      nextQtys = bases;
+    } else if (n === 3) {
+      const q2 = Math.floor((targetTotal * 3) / 10);
+      const q3 = Math.floor(targetTotal / 10);
+      const q1 = targetTotal - q2 - q3;
+      nextQtys = [q1, q2, q3];
+    } else {
+      const base = Math.floor(targetTotal / n);
+      const rem = targetTotal % n;
+      nextQtys = tiers.map((_, i) => base + (i < rem ? 1 : 0));
+    }
+    return tiers.map((tr, i) => ({ ...tr, quantity: String(nextQtys[i]) }));
+  };
+
+  const handleTopQuantityChange = (val) => {
+    setForm(prev => {
+      const trimmed = String(val).trim();
+      if (prev.tiers.length > 0 && /^\d+$/.test(trimmed)) {
+        return {
+          ...prev,
+          quantity: val,
+          tiers: redistributeTierQuantities(prev.tiers, Number(trimmed)),
+        };
+      }
+      return { ...prev, quantity: val };
+    });
+  };
+
+  const handleTopPriceChange = (val) => {
+    setForm(prev => {
+      const trimmed = String(val).trim();
+      const nextBase = Number(trimmed);
+      if (
+        prev.tiers.length > 0 &&
+        trimmed !== '' &&
+        !Number.isNaN(nextBase) &&
+        Number.isFinite(nextBase) &&
+        nextBase >= 0
+      ) {
+        const oldPrices = prev.tiers.map(tr => {
+          const n = Number(String(tr.price ?? '').trim());
+          return !Number.isNaN(n) && Number.isFinite(n) && n >= 0 ? n : 0;
+        });
+        const oldMin = Math.min(...oldPrices);
+        const mults = [1, 1.6, 2.5];
+        const nextTiers = prev.tiers.map((tr, idx) => {
+          let np;
+          if (oldMin > 0) {
+            if (Math.abs(oldPrices[idx] - oldMin) < 1e-6) {
+              np = nextBase;
+            } else {
+              const scaled = oldPrices[idx] * (nextBase / oldMin);
+              np = scaled >= 10000 ? Math.round(scaled / 1000) * 1000 : Math.round(scaled);
+              np = Math.max(nextBase, np);
+            }
+          } else {
+            const m = mults[Math.min(idx, mults.length - 1)];
+            np = nextBase >= 10000 ? Math.round((nextBase * m) / 1000) * 1000 : Math.round(nextBase * m);
+          }
+          return { ...tr, price: String(np) };
+        });
+        return { ...prev, price: val, tiers: nextTiers };
+      }
+      return { ...prev, price: val };
+    });
+  };
+
   const handleAddTierRow = () => {
     setForm(prev => {
       if (prev.tiers.length >= 6) return prev;
-      return { ...prev, tiers: [...prev.tiers, { name: '', price: prev.price || '', quantity: '' }] };
+      const nextTiers = [...prev.tiers, { name: '', price: prev.price || '', quantity: '0' }];
+      const synced = syncFormSummaryFromTiers(nextTiers, prev.price, prev.quantity);
+      return { ...prev, ...synced, tiers: nextTiers };
     });
   };
 
   const handleUpdateTierRow = (idx, field, val) => {
-    setForm(prev => ({
-      ...prev,
-      tiers: prev.tiers.map((row, i) => (i === idx ? { ...row, [field]: val } : row)),
-    }));
+    setForm(prev => {
+      const nextTiers = prev.tiers.map((row, i) => (i === idx ? { ...row, [field]: val } : row));
+      const synced = syncFormSummaryFromTiers(nextTiers, prev.price, prev.quantity);
+      return { ...prev, ...synced, tiers: nextTiers };
+    });
   };
 
   const handleRemoveTierRow = (idx) => {
-    setForm(prev => ({
-      ...prev,
-      tiers: prev.tiers.filter((_, i) => i !== idx),
-    }));
+    setForm(prev => {
+      const nextTiers = prev.tiers.filter((_, i) => i !== idx);
+      const synced = syncFormSummaryFromTiers(nextTiers, prev.price, prev.quantity);
+      return { ...prev, ...synced, tiers: nextTiers };
+    });
   };
 
   const handleDeleteTicket = async (ticket) => {
@@ -3381,12 +3488,11 @@ export default function App() {
                     id="ticket-price-input"
                     type="text"
                     inputMode="numeric"
-                    className={`field-input${formHasTiers ? ' field-readonly' : ''}`}
+                    className="field-input"
                     placeholder="450000"
-                    value={formHasTiers ? derivedTierMinPrice : form.price}
-                    onChange={e => setForm({ ...form, price: e.target.value })}
-                    disabled={formHasTiers}
-                    required={!formHasTiers}
+                    value={form.price}
+                    onChange={e => handleTopPriceChange(e.target.value)}
+                    required
                   />
                 </div>
 
@@ -3397,18 +3503,19 @@ export default function App() {
                     id="ticket-qty-input"
                     type="text"
                     inputMode="numeric"
-                    className={`field-input${formHasTiers ? ' field-readonly' : ''}`}
+                    className="field-input"
                     placeholder="100"
-                    value={formHasTiers ? derivedTierTotalQty : form.quantity}
-                    onChange={e => setForm({ ...form, quantity: e.target.value })}
-                    disabled={formHasTiers}
-                    required={!formHasTiers}
+                    value={form.quantity}
+                    onChange={e => handleTopQuantityChange(e.target.value)}
+                    required
                   />
                 </div>
               </div>
 
               {formHasTiers && (
-                <p className="field-hint">Tự tính từ các hạng vé bên dưới (giá thấp nhất &amp; tổng tồn kho).</p>
+                <p className="field-hint">
+                  Có thể nhập trực tiếp tổng Số lượng tồn ở trên (tự phân bổ đều xuống các hạng vé) hoặc chỉnh tồn kho từng hạng bên dưới.
+                </p>
               )}
 
               <div className="tier-editor">
@@ -3420,6 +3527,15 @@ export default function App() {
                     </button>
                   )}
                 </div>
+
+                {formHasTiers && (
+                  <div className="tier-editor-cols" aria-hidden="true">
+                    <span>Tên hạng vé</span>
+                    <span>Giá (VNĐ)</span>
+                    <span>Tồn kho</span>
+                    <span />
+                  </div>
+                )}
 
                 {form.tiers.map((tr, idx) => (
                   <div key={idx} className="tier-editor-row">

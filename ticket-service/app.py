@@ -787,6 +787,31 @@ def create_ticket():
     return jsonify(ticket=item, served_by=HOSTNAME), 201
 
 
+def _redistribute_quantities(old_qtys, target_total):
+    n = len(old_qtys)
+    if n == 0:
+        return []
+    target = max(0, int(target_total))
+    if target == 0:
+        return [0] * n
+    old_sum = sum(max(0, int(q)) for q in old_qtys)
+    if old_sum > 0:
+        raws = [(max(0, int(q)) * target) / old_sum for q in old_qtys]
+        bases = [int(r) for r in raws]
+        rem = target - sum(bases)
+        order = sorted(range(n), key=lambda i: (-(raws[i] - bases[i]), i))
+        for i in order[:rem]:
+            bases[i] += 1
+        return bases
+    if n == 3:
+        q2 = (target * 3) // 10
+        q3 = target // 10
+        q1 = target - q2 - q3
+        return [q1, q2, q3]
+    base, rem = divmod(target, n)
+    return [base + (1 if i < rem else 0) for i in range(n)]
+
+
 @app.put("/api/tickets/<int:ticket_id>")
 def update_ticket(ticket_id):
     _maybe_ensure_schema()
@@ -824,15 +849,48 @@ def update_ticket(ticket_id):
                 )
             return rows[0]
 
-        cur.execute("SELECT COUNT(*) AS cnt FROM ticket_tiers WHERE ticket_id=%s", (ticket_id,))
-        cnt = int(cur.fetchall()[0]["cnt"])
-        if cnt > 0:
+        cur.execute(
+            "SELECT * FROM ticket_tiers WHERE ticket_id=%s ORDER BY sort_order ASC, id ASC",
+            (ticket_id,),
+        )
+        existing_tiers = cur.fetchall()
+        if existing_tiers:
+            new_qtys = _redistribute_quantities([int(t["quantity"]) for t in existing_tiers], quantity)
+            old_prices = [float(t["price"]) for t in existing_tiers]
+            old_min_p = min(old_prices)
+            if abs(price - old_min_p) > 1e-6:
+                if old_min_p > 0:
+                    ratio = price / old_min_p
+                    new_prices = []
+                    for op in old_prices:
+                        if abs(op - old_min_p) <= 1e-6:
+                            new_prices.append(round(price, 2))
+                        else:
+                            scaled = op * ratio
+                            if scaled >= 10000:
+                                scaled = round(scaled / 1000.0) * 1000.0
+                            else:
+                                scaled = round(scaled, 2)
+                            new_prices.append(max(round(price, 2), scaled))
+                else:
+                    mults = (1.0, 1.6, 2.5)
+                    new_prices = [
+                        round(price * mults[min(i, len(mults) - 1)], 2)
+                        for i in range(len(existing_tiers))
+                    ]
+            else:
+                new_prices = old_prices
+
+            for t, np, nq in zip(existing_tiers, new_prices, new_qtys):
+                cur.execute(
+                    "UPDATE ticket_tiers SET price=%s, quantity=%s WHERE id=%s",
+                    (np, nq, t["id"]),
+                )
+            eff_price = min(new_prices)
+            eff_qty = sum(new_qtys)
             cur.execute(
-                "UPDATE tickets SET event=%s, category=%s, "
-                "price=(SELECT MIN(price) FROM ticket_tiers WHERE ticket_id=%s), "
-                "quantity=(SELECT SUM(quantity) FROM ticket_tiers WHERE ticket_id=%s) "
-                "WHERE id=%s RETURNING *",
-                (event, category, ticket_id, ticket_id, ticket_id),
+                "UPDATE tickets SET event=%s, price=%s, quantity=%s, category=%s WHERE id=%s RETURNING *",
+                (event, eff_price, eff_qty, category, ticket_id),
             )
         else:
             cur.execute(
